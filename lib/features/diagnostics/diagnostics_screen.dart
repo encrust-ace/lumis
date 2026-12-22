@@ -16,7 +16,7 @@ class DiagnosticsScreen extends StatelessWidget {
       valueListenable: controller.engine.telemetry,
       builder: (context, telemetry, _) {
         return ListView(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+          padding: const EdgeInsets.fromLTRB(10, 8, 10, 24),
           children: [
             // KPI grid
             Wrap(

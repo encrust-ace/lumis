@@ -103,7 +103,7 @@ class RoomsScreen extends StatelessWidget {
     final onCount = devices.where((d) => d.state.isOn).length;
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+      padding: const EdgeInsets.fromLTRB(10, 8, 10, 24),
       children: [
         // Room tabs (also act as drop targets for dragging devices between rooms)
         SingleChildScrollView(
@@ -447,7 +447,7 @@ class _DeviceTile extends StatelessWidget {
 
     return Card(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(10, 14, 10, 14),
+        padding: const EdgeInsets.fromLTRB(6, 12, 6, 12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [

@@ -142,10 +142,9 @@ class EffectRenderer {
         break;
 
       case EffectMode.solid:
-        final pulse = 0.85 + _smoothEnergy * 0.15;
-        final r = primaryColor.r * pulse;
-        final g = primaryColor.g * pulse;
-        final b = primaryColor.b * pulse;
+        final r = primaryColor.r.toDouble();
+        final g = primaryColor.g.toDouble();
+        final b = primaryColor.b.toDouble();
         for (var i = 0; i < pixelCount; i++) {
           final o = i * 3;
           _work[o] = r;
@@ -417,19 +416,18 @@ class EffectRenderer {
     }
   }
 
-  /// Smoothly drifting **Gradient Fade** modulated by live energy.
+  /// Smoothly drifting **Gradient Fade** (pure ambient, zero audio reaction).
   void _renderFade(
     int n,
     LedFxGradient gradient,
     EffectParams params,
     double t,
   ) {
-    final gain = (0.28 + _smoothEnergy * 0.72).clamp(0.0, 1.0);
     for (var i = 0; i < n; i++) {
       final norm = n <= 1 ? 0.0 : i / (n - 1);
       gradient.sampleFloatInto(
         norm * 0.7 + t * 0.18 * params.speed,
-        gain,
+        1.0,
         _work,
         i * 3,
       );

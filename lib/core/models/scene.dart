@@ -2,19 +2,20 @@ import 'color.dart';
 
 /// Real-time LedFx-grade audio-reactive effects rendered in the DSP Isolate.
 enum EffectMode {
-  scroll('Scroll', 'Bass/mid/high RGB pulses scrolling outward with blur'),
-  energy('Energy', 'Symmetrical RGB energy bars with smooth diffusion'),
-  wavelength('Wavelength', 'Perceptual mel spectrum mapped across gradient'),
-  power('Power', 'Beat-reactive energy bar with white transient sparks'),
-  bars('Bars', 'Equalizer spectrum bars with gradient coloring'),
-  beatPulse('Beat Pulse', 'Snap-attack radial beat flash with smooth decay'),
-  fade('Gradient Fade', 'Flowing multi-stop gradient reactive to energy'),
-  solid('Single Color', 'Steady or gently pulsing color wash'),
-  off('Off', 'Blackout all streaming targets');
+  scroll('Scroll', 'Bass/mid/high RGB pulses scrolling outward with blur', true),
+  energy('Energy', 'Symmetrical RGB energy bars with smooth diffusion', true),
+  wavelength('Wavelength', 'Perceptual mel spectrum mapped across gradient', true),
+  power('Power', 'Beat-reactive energy bar with white transient sparks', true),
+  bars('Bars', 'Equalizer spectrum bars with gradient coloring', true),
+  beatPulse('Beat Pulse', 'Snap-attack radial beat flash with smooth decay', true),
+  fade('Gradient Fade', 'Smooth flowing multi-stop gradient (no audio)', false),
+  solid('Single Color', 'Steady solid color wash', false),
+  off('Off', 'Blackout all streaming targets', false);
 
-  const EffectMode(this.label, this.description);
+  const EffectMode(this.label, this.description, this.isAudioReactive);
   final String label;
   final String description;
+  final bool isAudioReactive;
 }
 
 /// Local preset/scene persisted independently of Home Assistant.

@@ -48,12 +48,12 @@ class EffectsScreen extends StatelessWidget {
         final activeMode = controller.activeEffect;
 
         return ListView(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+          padding: const EdgeInsets.fromLTRB(10, 8, 10, 24),
           children: [
             // 1. Live preview + target status
             Card(
               child: Padding(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.all(12),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -140,42 +140,128 @@ class EffectsScreen extends StatelessWidget {
             // 2. Effect mode + LedFx multi-stop gradients + tuning knobs
             Card(
               child: Padding(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.all(12),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'EFFECT',
+                      'MUSIC-REACTIVE',
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: LumisTheme.accent,
+                        letterSpacing: 1.2,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          for (final mode in EffectMode.values.where(
+                            (m) => m.isAudioReactive,
+                          )) ...[
+                            ChoiceChip(
+                              visualDensity: VisualDensity.compact,
+                              avatar: Icon(
+                                Icons.graphic_eq,
+                                size: 15,
+                                color: activeMode == mode
+                                    ? LumisTheme.accent
+                                    : LumisTheme.textMuted,
+                              ),
+                              label: Text(mode.label),
+                              selected: activeMode == mode,
+                              onSelected: (_) {
+                                LumisHaptics.tick();
+                                controller.setEffectMode(mode);
+                              },
+                              showCheckmark: false,
+                              side: const BorderSide(color: LumisTheme.border),
+                            ),
+                            const SizedBox(width: 6),
+                          ],
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      'PLAIN / AMBIENT',
                       style: Theme.of(context).textTheme.labelSmall?.copyWith(
                         color: LumisTheme.textMuted,
                         letterSpacing: 1.2,
                       ),
                     ),
-                    const SizedBox(height: 10),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        for (final mode in EffectMode.values)
-                          ChoiceChip(
-                            label: Text(mode.label),
-                            selected: activeMode == mode,
-                            onSelected: (_) {
-                              LumisHaptics.tick();
-                              controller.setEffectMode(mode);
-                            },
-                            showCheckmark: false,
-                            side: const BorderSide(color: LumisTheme.border),
-                          ),
-                      ],
-                    ),
                     const SizedBox(height: 8),
-                    Text(
-                      activeMode.description,
-                      style: const TextStyle(
-                        color: LumisTheme.textMuted,
-                        fontSize: 12,
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          for (final mode in EffectMode.values.where(
+                            (m) => !m.isAudioReactive,
+                          )) ...[
+                            ChoiceChip(
+                              visualDensity: VisualDensity.compact,
+                              avatar: Icon(
+                                switch (mode) {
+                                  EffectMode.fade => Icons.gradient,
+                                  EffectMode.solid => Icons.circle,
+                                  _ => Icons.power_settings_new,
+                                },
+                                size: 14,
+                                color: activeMode == mode
+                                    ? LumisTheme.textPrimary
+                                    : LumisTheme.textMuted,
+                              ),
+                              label: Text(mode.label),
+                              selected: activeMode == mode,
+                              onSelected: (_) {
+                                LumisHaptics.tick();
+                                controller.setEffectMode(mode);
+                              },
+                              showCheckmark: false,
+                              side: const BorderSide(color: LumisTheme.border),
+                            ),
+                            const SizedBox(width: 6),
+                          ],
+                        ],
                       ),
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: (activeMode.isAudioReactive
+                                    ? LumisTheme.accent
+                                    : LumisTheme.textMuted)
+                                .withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Text(
+                            activeMode.isAudioReactive ? 'Audio' : 'Plain',
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w600,
+                              color: activeMode.isAudioReactive
+                                  ? LumisTheme.accent
+                                  : LumisTheme.textMuted,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            activeMode.description,
+                            style: const TextStyle(
+                              color: LumisTheme.textMuted,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                     const SizedBox(height: 16),
 
@@ -361,7 +447,7 @@ class EffectsScreen extends StatelessWidget {
             // 3. Audio source & Auto Gain (AGC) / Manual Boost / Noise Gate
             Card(
               child: Padding(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.all(12),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
