@@ -23,10 +23,6 @@ flutter:
 
 # Run & build commands (usable directly or via `derry`: `dart pub global activate derry`).
 scripts:
-  # Run
-  run:linux: flutter run -d linux
-  run:android: flutter run -d android
-
   # Build packages
   build:linux: flutter build linux --release
   build:android:apk: flutter build apk --release
