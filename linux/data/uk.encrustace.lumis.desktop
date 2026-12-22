@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=Lumis
+Comment=Local-first lighting controller and audio-reactive LED streamer
+Exec=lumis
+Icon=uk.encrustace.lumis
+Terminal=false
+Type=Application
+Categories=Utility;AudioVideo;
+StartupWMClass=uk.encrustace.lumis
