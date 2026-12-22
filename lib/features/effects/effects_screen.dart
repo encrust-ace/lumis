@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme.dart';
 import '../../core/engine/engine_protocol.dart';
+import '../../core/haptics/lumis_haptics.dart';
 import '../../core/models/color.dart';
 import '../../core/models/scene.dart';
 import '../rooms/room_controller.dart';
@@ -67,9 +68,14 @@ class EffectsScreen extends StatelessWidget {
                           ],
                         ),
                         FilledButton.tonalIcon(
-                          onPressed: telemetry.running
-                              ? controller.engine.stop
-                              : controller.engine.start,
+                          onPressed: () {
+                            LumisHaptics.toggle();
+                            if (telemetry.running) {
+                              controller.engine.stop();
+                            } else {
+                              controller.engine.start();
+                            }
+                          },
                           icon: Icon(
                             telemetry.running ? Icons.stop : Icons.play_arrow,
                             size: 18,
@@ -117,7 +123,10 @@ class EffectsScreen extends StatelessWidget {
                           ChoiceChip(
                             label: Text(mode.label),
                             selected: controller.activeEffect == mode,
-                            onSelected: (_) => controller.setEffectMode(mode),
+                            onSelected: (_) {
+                              LumisHaptics.tick();
+                              controller.setEffectMode(mode);
+                            },
                             showCheckmark: false,
                             side: const BorderSide(color: LumisTheme.border),
                           ),
@@ -135,7 +144,10 @@ class EffectsScreen extends StatelessWidget {
                         const Spacer(),
                         for (final c in _effectColors) ...[
                           InkWell(
-                            onTap: () => controller.setEffectColor(c),
+                            onTap: () {
+                              LumisHaptics.tick();
+                              controller.setEffectColor(c);
+                            },
                             borderRadius: BorderRadius.circular(12),
                             child: Container(
                               width: 22,
@@ -175,8 +187,11 @@ class EffectsScreen extends StatelessWidget {
                             min: 20,
                             max: 60,
                             divisions: 8,
-                            onChanged: (v) =>
-                                controller.setTargetFps(v.round()),
+                            onChanged: (v) {
+                              final fps = v.round();
+                              LumisHaptics.fpsDetent(fps);
+                              controller.setTargetFps(fps);
+                            },
                           ),
                         ),
                         SizedBox(
@@ -196,7 +211,10 @@ class EffectsScreen extends StatelessWidget {
                         'Disable to preview safely without hitting LAN strips',
                       ),
                       value: controller.liveUdpEnabled,
-                      onChanged: controller.setLiveUdpEnabled,
+                      onChanged: (v) {
+                        LumisHaptics.toggle();
+                        controller.setLiveUdpEnabled(v);
+                      },
                     ),
                   ],
                 ),
@@ -217,8 +235,10 @@ class EffectsScreen extends StatelessWidget {
               Card(
                 child: CheckboxListTile(
                   value: d.streamingEnabled,
-                  onChanged: (v) =>
-                      controller.toggleStreamingForDevice(d.id, v ?? false),
+                  onChanged: (v) {
+                    LumisHaptics.toggle();
+                    controller.toggleStreamingForDevice(d.id, v ?? false);
+                  },
                   title: Text(d.name),
                   subtitle: Text(
                     '${d.host}:${d.ddpPort} · ${d.capabilities.pixelCount} px',

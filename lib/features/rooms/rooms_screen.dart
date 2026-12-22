@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme.dart';
+import '../../core/haptics/lumis_haptics.dart';
 import '../../core/models/color.dart';
 import '../../core/models/device.dart';
 import 'device_dialogs.dart';
@@ -114,8 +115,12 @@ class RoomsScreen extends StatelessWidget {
                   room: room,
                   selected: room.id == activeRoom.id,
                   deviceCount: controller.devicesForRoom(room.id).length,
-                  onTap: () => controller.selectRoom(room.id),
+                  onTap: () {
+                    LumisHaptics.tick();
+                    controller.selectRoom(room.id);
+                  },
                   onDeviceDropped: (deviceId) async {
+                    LumisHaptics.confirm();
                     await controller.moveDeviceToRoom(deviceId, room.id);
                     if (context.mounted) {
                       ScaffoldMessenger.of(context).showSnackBar(
@@ -171,7 +176,10 @@ class RoomsScreen extends StatelessWidget {
                 if (devices.isNotEmpty)
                   Switch(
                     value: onCount > 0,
-                    onChanged: (v) => controller.setRoomPower(activeRoom.id, v),
+                    onChanged: (v) {
+                      LumisHaptics.toggle();
+                      controller.setRoomPower(activeRoom.id, v);
+                    },
                   ),
                 PopupMenuButton<String>(
                   icon: const Icon(
@@ -287,7 +295,10 @@ class RoomsScreen extends StatelessWidget {
                     radius: 7,
                   ),
                   label: Text(scene.name),
-                  onPressed: () => controller.applyScene(scene),
+                  onPressed: () {
+                    LumisHaptics.confirm();
+                    controller.applyScene(scene);
+                  },
                   side: const BorderSide(color: LumisTheme.border),
                 ),
             ],
@@ -445,6 +456,7 @@ class _DeviceTile extends StatelessWidget {
                 // Tactile drag handle to drop straight onto any room tab above
                 Draggable<String>(
                   data: device.id,
+                  onDragStarted: LumisHaptics.grab,
                   feedback: Material(
                     color: Colors.transparent,
                     child: Container(
@@ -542,7 +554,10 @@ class _DeviceTile extends StatelessWidget {
                 ),
                 Switch(
                   value: isOn,
-                  onChanged: (v) => controller.togglePower(device.id, v),
+                  onChanged: (v) {
+                    LumisHaptics.toggle();
+                    controller.togglePower(device.id, v);
+                  },
                 ),
                 PopupMenuButton<String>(
                   icon: const Icon(
@@ -629,8 +644,11 @@ class _DeviceTile extends StatelessWidget {
                       min: 0,
                       max: 255,
                       onChanged: isOn
-                          ? (v) =>
-                                controller.setBrightness(device.id, v.round())
+                          ? (v) {
+                              final rounded = v.round();
+                              LumisHaptics.brightnessDetent(rounded);
+                              controller.setBrightness(device.id, rounded);
+                            }
                           : null,
                     ),
                   ),
@@ -654,7 +672,10 @@ class _DeviceTile extends StatelessWidget {
                   children: [
                     for (final color in _quickSwatches) ...[
                       InkWell(
-                        onTap: () => controller.setColor(device.id, color),
+                        onTap: () {
+                          LumisHaptics.tick();
+                          controller.setColor(device.id, color);
+                        },
                         borderRadius: BorderRadius.circular(12),
                         child: Container(
                           width: 22,

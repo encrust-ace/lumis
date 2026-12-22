@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme.dart';
+import '../../core/haptics/lumis_haptics.dart';
 import '../../core/models/device.dart';
 import 'room_controller.dart';
 
@@ -150,6 +151,7 @@ Future<void> showDeviceEditorDialog(
           } else {
             await controller.addDevice(device);
           }
+          LumisHaptics.confirm();
           if (ctx.mounted) Navigator.pop(ctx);
         }
 
@@ -397,6 +399,7 @@ class _ScanLanDialogState extends State<_ScanLanDialog> {
   Future<void> _addOne(LightDevice device) async {
     final room = await widget.controller.ensureDefaultRoom();
     await widget.controller.addDevice(device.copyWith(roomId: room.id));
+    LumisHaptics.confirm();
     if (!mounted) return;
     setState(() => _addedIds.add(device.id));
   }
@@ -506,7 +509,10 @@ Future<bool> confirmRemoveDevice(
         ),
         FilledButton(
           style: FilledButton.styleFrom(backgroundColor: LumisTheme.errRed),
-          onPressed: () => Navigator.pop(ctx, true),
+          onPressed: () {
+            LumisHaptics.destructive();
+            Navigator.pop(ctx, true);
+          },
           child: const Text('Remove'),
         ),
       ],
@@ -538,7 +544,10 @@ Future<bool> confirmRemoveRoom(
         ),
         FilledButton(
           style: FilledButton.styleFrom(backgroundColor: LumisTheme.errRed),
-          onPressed: () => Navigator.pop(ctx, true),
+          onPressed: () {
+            LumisHaptics.destructive();
+            Navigator.pop(ctx, true);
+          },
           child: const Text('Delete'),
         ),
       ],
@@ -673,6 +682,7 @@ Future<void> showMoveDeviceDialog(
   if (movedTo != device.roomId) {
     final targetName = controller.rooms.firstWhere((r) => r.id == movedTo).name;
     await controller.moveDeviceToRoom(device.id, movedTo);
+    LumisHaptics.confirm();
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Moved "${device.name}" to $targetName')),

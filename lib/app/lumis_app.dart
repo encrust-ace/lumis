@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../core/haptics/lumis_haptics.dart';
 import '../features/diagnostics/diagnostics_screen.dart';
 import '../features/effects/effects_screen.dart';
 import '../features/rooms/device_dialogs.dart';
@@ -105,8 +106,10 @@ class _LumisShellState extends State<_LumisShell> {
                         NavigationRail(
                           backgroundColor: LumisTheme.surface,
                           selectedIndex: _index,
-                          onDestinationSelected: (i) =>
-                              setState(() => _index = i),
+                          onDestinationSelected: (i) {
+                            if (i != _index) LumisHaptics.tick();
+                            setState(() => _index = i);
+                          },
                           labelType: NavigationRailLabelType.all,
                           destinations: const [
                             NavigationRailDestination(
@@ -136,7 +139,10 @@ class _LumisShellState extends State<_LumisShell> {
               ? null
               : NavigationBar(
                   selectedIndex: _index,
-                  onDestinationSelected: (i) => setState(() => _index = i),
+                  onDestinationSelected: (i) {
+                    if (i != _index) LumisHaptics.tick();
+                    setState(() => _index = i);
+                  },
                   destinations: const [
                     NavigationDestination(
                       icon: Icon(Icons.home_outlined),
