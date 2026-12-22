@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../features/diagnostics/diagnostics_screen.dart';
 import '../features/effects/effects_screen.dart';
+import '../features/rooms/device_dialogs.dart';
 import '../features/rooms/room_controller.dart';
 import '../features/rooms/rooms_screen.dart';
 import 'theme.dart';
@@ -75,6 +76,27 @@ class _LumisShellState extends State<_LumisShell> {
                 ),
               ],
             ),
+            actions: _index == 0 && widget.controller.isLoaded
+                ? [
+                    IconButton(
+                      tooltip: 'Scan LAN',
+                      icon: const Icon(Icons.wifi_find),
+                      onPressed: () => showScanLanDialog(
+                        context,
+                        controller: widget.controller,
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Add device',
+                      icon: const Icon(Icons.add),
+                      onPressed: () => showDeviceEditorDialog(
+                        context,
+                        controller: widget.controller,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                  ]
+                : null,
           ),
           body: widget.controller.isLoaded
               ? (wide

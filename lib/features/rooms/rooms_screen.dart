@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/theme.dart';
 import '../../core/models/color.dart';
 import '../../core/models/device.dart';
+import 'device_dialogs.dart';
 import 'room_controller.dart';
 
 const _quickSwatches = <RgbColor>[
@@ -22,32 +23,244 @@ class RoomsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final rooms = controller.rooms;
-    if (rooms.isEmpty) {
-      return const Center(child: Text('No rooms registered locally.'));
+    final hasAnyDevices = controller.devices.isNotEmpty;
+
+    if (rooms.isEmpty && !hasAnyDevices) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(32),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 64,
+                height: 64,
+                decoration: BoxDecoration(
+                  color: LumisTheme.surfaceHigh,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: LumisTheme.border),
+                ),
+                child: const Icon(
+                  Icons.meeting_room_outlined,
+                  size: 30,
+                  color: LumisTheme.accent,
+                ),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                'No rooms or lights yet',
+                style: Theme.of(context)
+                    .textTheme
+                    .titleMedium
+                    ?.copyWith(fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(height: 6),
+              const Text(
+                'Create a room, scan your LAN for WLED and WiZ lights, or add a device manually.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: LumisTheme.textMuted),
+              ),
+              const SizedBox(height: 22),
+              Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                alignment: WrapAlignment.center,
+                children: [
+                  FilledButton.icon(
+                    onPressed: () =>
+                        showScanLanDialog(context, controller: controller),
+                    icon: const Icon(Icons.wifi_find, size: 18),
+                    label: const Text('Scan LAN'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () =>
+                        showRoomEditorDialog(context, controller: controller),
+                    icon: const Icon(Icons.create_new_folder_outlined, size: 18),
+                    label: const Text('Create Room'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () =>
+                        showDeviceEditorDialog(context, controller: controller),
+                    icon: const Icon(Icons.add, size: 18),
+                    label: const Text('Add Device'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      );
     }
-    final activeRoomId = controller.selectedRoomId;
-    final devices = controller.devicesForRoom(activeRoomId);
-    final scenes = controller.scenesForRoom(activeRoomId);
+
+    final activeRoom = rooms.firstWhere(
+      (r) => r.id == controller.selectedRoomId,
+      orElse: () => rooms.first,
+    );
+    final devices = controller.devicesForRoom(activeRoom.id);
+    final scenes = controller.scenesForRoom(activeRoom.id);
+    final onCount = devices.where((d) => d.state.isOn).length;
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
       children: [
-        // Room selector tabs
+        // Room tabs (also act as drop targets for dragging devices between rooms)
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           child: Row(
             children: [
               for (final room in rooms) ...[
-                ChoiceChip(
-                  label: Text(room.name),
-                  selected: room.id == activeRoomId,
-                  onSelected: (_) => controller.selectRoom(room.id),
-                  showCheckmark: false,
-                  side: const BorderSide(color: LumisTheme.border),
+                _RoomTabChip(
+                  room: room,
+                  selected: room.id == activeRoom.id,
+                  deviceCount: controller.devicesForRoom(room.id).length,
+                  onTap: () => controller.selectRoom(room.id),
+                  onDeviceDropped: (deviceId) async {
+                    await controller.moveDeviceToRoom(deviceId, room.id);
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text('Moved device to ${room.name}'),
+                          duration: const Duration(seconds: 2),
+                        ),
+                      );
+                    }
+                  },
                 ),
                 const SizedBox(width: 8),
               ],
+              ActionChip(
+                avatar: const Icon(Icons.add, size: 16),
+                label: const Text('Room'),
+                onPressed: () =>
+                    showRoomEditorDialog(context, controller: controller),
+                side: const BorderSide(color: LumisTheme.border),
+              ),
             ],
+          ),
+        ),
+        const SizedBox(height: 16),
+
+        // Active room summary header card
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        activeRoom.name,
+                        style: Theme.of(context)
+                            .textTheme
+                            .titleMedium
+                            ?.copyWith(fontWeight: FontWeight.w600),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        devices.isEmpty
+                            ? 'Empty room · add or move lights here'
+                            : '$onCount of ${devices.length} on'
+                                '${rooms.length > 1 ? ' · drag handle or ⋮ to move' : ''}',
+                        style: Theme.of(context)
+                            .textTheme
+                            .bodySmall
+                            ?.copyWith(color: LumisTheme.textMuted),
+                      ),
+                    ],
+                  ),
+                ),
+                if (devices.isNotEmpty)
+                  Switch(
+                    value: onCount > 0,
+                    onChanged: (v) =>
+                        controller.setRoomPower(activeRoom.id, v),
+                  ),
+                PopupMenuButton<String>(
+                  icon: const Icon(
+                    Icons.more_vert,
+                    size: 18,
+                    color: LumisTheme.textMuted,
+                  ),
+                  onSelected: (action) async {
+                    if (action == 'rename') {
+                      await showRoomEditorDialog(
+                        context,
+                        controller: controller,
+                        existing: activeRoom,
+                      );
+                    } else if (action == 'add_room') {
+                      await showRoomEditorDialog(
+                        context,
+                        controller: controller,
+                      );
+                    } else if (action == 'add_device') {
+                      await showDeviceEditorDialog(
+                        context,
+                        controller: controller,
+                      );
+                    } else if (action == 'delete') {
+                      final ok = await confirmRemoveRoom(
+                        context,
+                        activeRoom,
+                        devices.length,
+                      );
+                      if (ok) {
+                        await controller.removeRoom(activeRoom.id);
+                      }
+                    }
+                  },
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(
+                      value: 'add_device',
+                      child: ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        leading: Icon(Icons.add, size: 18),
+                        title: Text('Add light to room'),
+                      ),
+                    ),
+                    PopupMenuItem(
+                      value: 'rename',
+                      child: ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        leading: Icon(Icons.edit_outlined, size: 18),
+                        title: Text('Rename room'),
+                      ),
+                    ),
+                    PopupMenuItem(
+                      value: 'add_room',
+                      child: ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        leading:
+                            Icon(Icons.create_new_folder_outlined, size: 18),
+                        title: Text('Create new room'),
+                      ),
+                    ),
+                    PopupMenuDivider(),
+                    PopupMenuItem(
+                      value: 'delete',
+                      child: ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        leading: Icon(
+                          Icons.delete_outline,
+                          size: 18,
+                          color: LumisTheme.errRed,
+                        ),
+                        title: Text(
+                          'Delete room',
+                          style: TextStyle(color: LumisTheme.errRed),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
         const SizedBox(height: 16),
@@ -86,9 +299,8 @@ class RoomsScreen extends StatelessWidget {
           const SizedBox(height: 20),
         ],
 
-        // Devices header + refresh probe
+        // Devices section header
         Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Text(
               'LIGHTS (${devices.length})',
@@ -97,29 +309,130 @@ class RoomsScreen extends StatelessWidget {
                     letterSpacing: 1.2,
                   ),
             ),
+            const Spacer(),
             TextButton.icon(
               onPressed: controller.probeAllDevices,
               icon: const Icon(Icons.radar, size: 16),
-              label: const Text('Probe LAN'),
+              label: const Text('Probe'),
+            ),
+            const SizedBox(width: 4),
+            TextButton.icon(
+              onPressed: () =>
+                  showDeviceEditorDialog(context, controller: controller),
+              icon: const Icon(Icons.add, size: 16),
+              label: const Text('Add LED'),
             ),
           ],
         ),
         const SizedBox(height: 8),
 
-        for (final device in devices) ...[
-          _DeviceTile(device: device, controller: controller),
-          const SizedBox(height: 12),
-        ],
+        if (devices.isEmpty)
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                children: [
+                  const Text(
+                    'No lights in this room yet.',
+                    style: TextStyle(color: LumisTheme.textMuted),
+                  ),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    alignment: WrapAlignment.center,
+                    children: [
+                      FilledButton.tonalIcon(
+                        onPressed: () =>
+                            showScanLanDialog(context, controller: controller),
+                        icon: const Icon(Icons.wifi_find, size: 16),
+                        label: const Text('Scan LAN'),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: () => showDeviceEditorDialog(
+                          context,
+                          controller: controller,
+                        ),
+                        icon: const Icon(Icons.add, size: 16),
+                        label: const Text('Add manually'),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          )
+        else
+          for (final device in devices) ...[
+            _DeviceTile(
+              device: device,
+              controller: controller,
+              canMove: controller.rooms.length > 1,
+            ),
+            const SizedBox(height: 12),
+          ],
       ],
     );
   }
 }
 
+class _RoomTabChip extends StatelessWidget {
+  const _RoomTabChip({
+    required this.room,
+    required this.selected,
+    required this.deviceCount,
+    required this.onTap,
+    required this.onDeviceDropped,
+  });
+
+  final RoomRecord room;
+  final bool selected;
+  final int deviceCount;
+  final VoidCallback onTap;
+  final Future<void> Function(String deviceId) onDeviceDropped;
+
+  @override
+  Widget build(BuildContext context) {
+    return DragTarget<String>(
+      onWillAcceptWithDetails: (details) => true,
+      onAcceptWithDetails: (details) => onDeviceDropped(details.data),
+      builder: (context, candidateData, _) {
+        final hovering = candidateData.isNotEmpty;
+        return AnimatedContainer(
+          duration: const Duration(milliseconds: 140),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(10),
+            border: hovering
+                ? Border.all(color: LumisTheme.accent, width: 2)
+                : null,
+          ),
+          child: ChoiceChip(
+            label: Text(
+              deviceCount > 0 ? '${room.name} ($deviceCount)' : room.name,
+            ),
+            selected: selected || hovering,
+            onSelected: (_) => onTap(),
+            showCheckmark: false,
+            side: BorderSide(
+              color: hovering ? LumisTheme.accent : LumisTheme.border,
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
 class _DeviceTile extends StatelessWidget {
-  const _DeviceTile({required this.device, required this.controller});
+  const _DeviceTile({
+    required this.device,
+    required this.controller,
+    required this.canMove,
+  });
 
   final LightDevice device;
   final RoomController controller;
+  final bool canMove;
 
   @override
   Widget build(BuildContext context) {
@@ -129,12 +442,69 @@ class _DeviceTile extends StatelessWidget {
 
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(10, 14, 10, 14),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               children: [
+                // Tactile drag handle to drop straight onto any room tab above
+                Draggable<String>(
+                  data: device.id,
+                  feedback: Material(
+                    color: Colors.transparent,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: LumisTheme.surfaceHigh,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: LumisTheme.accent),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.4),
+                            blurRadius: 12,
+                          ),
+                        ],
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            device.capabilities.pixelCount > 1
+                                ? Icons.linear_scale
+                                : Icons.lightbulb_outline,
+                            size: 16,
+                            color: LumisTheme.accent,
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            device.name,
+                            style: const TextStyle(
+                              color: LumisTheme.textPrimary,
+                              fontWeight: FontWeight.w600,
+                              fontSize: 13,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  child: const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+                    child: Tooltip(
+                      message: 'Drag onto a room tab to move',
+                      child: Icon(
+                        Icons.drag_indicator,
+                        size: 18,
+                        color: LumisTheme.textMuted,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 4),
                 Container(
                   width: 34,
                   height: 34,
@@ -182,64 +552,142 @@ class _DeviceTile extends StatelessWidget {
                   value: isOn,
                   onChanged: (v) => controller.togglePower(device.id, v),
                 ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                ReachabilityBadge(
-                  status: device.reachability,
-                  rttMs: device.lastRttMs,
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Slider(
-                    value: device.state.brightness.toDouble(),
-                    min: 0,
-                    max: 255,
-                    onChanged: isOn
-                        ? (v) => controller.setBrightness(device.id, v.round())
-                        : null,
+                PopupMenuButton<String>(
+                  icon: const Icon(
+                    Icons.more_vert,
+                    size: 18,
+                    color: LumisTheme.textMuted,
                   ),
-                ),
-                SizedBox(
-                  width: 36,
-                  child: Text(
-                    '${(device.state.brightness / 255 * 100).round()}%',
-                    textAlign: TextAlign.right,
-                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: LumisTheme.textMuted,
+                  onSelected: (action) async {
+                    if (action == 'move') {
+                      await showMoveDeviceDialog(
+                        context,
+                        controller: controller,
+                        device: device,
+                      );
+                    } else if (action == 'edit') {
+                      await showDeviceEditorDialog(
+                        context,
+                        controller: controller,
+                        existing: device,
+                      );
+                    } else if (action == 'remove') {
+                      final confirmed =
+                          await confirmRemoveDevice(context, device);
+                      if (confirmed) {
+                        await controller.removeDevice(device.id);
+                      }
+                    }
+                  },
+                  itemBuilder: (_) => [
+                    const PopupMenuItem(
+                      value: 'move',
+                      child: ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        leading:
+                            Icon(Icons.drive_file_move_outlined, size: 18),
+                        title: Text('Move to room…'),
+                      ),
+                    ),
+                    const PopupMenuItem(
+                      value: 'edit',
+                      child: ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        leading: Icon(Icons.edit_outlined, size: 18),
+                        title: Text('Edit'),
+                      ),
+                    ),
+                    const PopupMenuDivider(),
+                    const PopupMenuItem(
+                      value: 'remove',
+                      child: ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        leading: Icon(
+                          Icons.delete_outline,
+                          size: 18,
+                          color: LumisTheme.errRed,
                         ),
-                  ),
-                ),
-              ],
-            ),
-            if (device.capabilities.supportsRgb) ...[
-              const SizedBox(height: 6),
-              Row(
-                children: [
-                  for (final color in _quickSwatches) ...[
-                    InkWell(
-                      onTap: () => controller.setColor(device.id, color),
-                      borderRadius: BorderRadius.circular(12),
-                      child: Container(
-                        width: 22,
-                        height: 22,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: Color.fromARGB(255, color.r, color.g, color.b),
-                          border: Border.all(
-                            color: device.state.color == color
-                                ? Colors.white
-                                : Colors.transparent,
-                            width: 2,
-                          ),
+                        title: Text(
+                          'Remove',
+                          style: TextStyle(color: LumisTheme.errRed),
                         ),
                       ),
                     ),
-                    const SizedBox(width: 8),
                   ],
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Padding(
+              padding: const EdgeInsets.only(left: 28, right: 6),
+              child: Row(
+                children: [
+                  ReachabilityBadge(
+                    status: device.reachability,
+                    rttMs: device.lastRttMs,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Slider(
+                      value: device.state.brightness.toDouble(),
+                      min: 0,
+                      max: 255,
+                      onChanged: isOn
+                          ? (v) =>
+                              controller.setBrightness(device.id, v.round())
+                          : null,
+                    ),
+                  ),
+                  SizedBox(
+                    width: 36,
+                    child: Text(
+                      '${(device.state.brightness / 255 * 100).round()}%',
+                      textAlign: TextAlign.right,
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                            color: LumisTheme.textMuted,
+                          ),
+                    ),
+                  ),
                 ],
+              ),
+            ),
+            if (device.capabilities.supportsRgb) ...[
+              const SizedBox(height: 6),
+              Padding(
+                padding: const EdgeInsets.only(left: 28),
+                child: Row(
+                  children: [
+                    for (final color in _quickSwatches) ...[
+                      InkWell(
+                        onTap: () => controller.setColor(device.id, color),
+                        borderRadius: BorderRadius.circular(12),
+                        child: Container(
+                          width: 22,
+                          height: 22,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: Color.fromARGB(
+                              255,
+                              color.r,
+                              color.g,
+                              color.b,
+                            ),
+                            border: Border.all(
+                              color: device.state.color == color
+                                  ? Colors.white
+                                  : Colors.transparent,
+                              width: 2,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                    ],
+                  ],
+                ),
               ),
             ],
           ],

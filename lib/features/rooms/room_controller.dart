@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../core/drivers/esphome_driver.dart';
 import '../../core/drivers/ha_sync.dart';
+import '../../core/drivers/lan_scanner.dart';
 import '../../core/drivers/light_driver.dart';
 import '../../core/drivers/mock_driver.dart';
 import '../../core/drivers/wiz_driver.dart';
@@ -14,22 +15,25 @@ import '../../core/models/color.dart';
 import '../../core/models/device.dart';
 import '../../core/models/scene.dart';
 import '../../data/registry/device_registry.dart';
-import '../../data/registry/seed_data.dart';
 
-/// Manages local-first room/device state, optimistic UI updates, driver
-/// dispatch, and synchronization with the background [LumisEngineController].
+/// Manages local-first room/device inventory (full add/scan/edit/remove),
+/// optimistic UI updates, direct LAN driver dispatch, and background
+/// [LumisEngineController] synchronization.
 class RoomController extends ChangeNotifier {
   RoomController({
     required this._registry,
     required this._engine,
     Map<LightProtocol, LightDriver>? drivers,
     this._haSync = const NoOpHomeAssistantSync(),
-    bool useMockDrivers = true,
-  }) : _drivers = drivers ?? _defaultDrivers(useMockDrivers);
+    LanScanner? scanner,
+    bool useMockDrivers = false,
+  })  : _scanner = scanner ?? LanScanner(),
+        _drivers = drivers ?? _defaultDrivers(useMockDrivers);
 
   final DeviceRegistryStore _registry;
   final LumisEngineController _engine;
   final HomeAssistantSyncAdapter _haSync;
+  final LanScanner _scanner;
   final Map<LightProtocol, LightDriver> _drivers;
 
   List<RoomRecord> _rooms = const [];
@@ -78,7 +82,7 @@ class RoomController extends ChangeNotifier {
 
   static Map<LightProtocol, LightDriver> _defaultDrivers(bool useMock) {
     if (useMock) {
-      final mock = MockLightDriver(failDeviceIds: const {'esphome_floor_uplight'});
+      final mock = MockLightDriver();
       return {
         LightProtocol.wled: mock,
         LightProtocol.wiz: mock,
@@ -96,7 +100,7 @@ class RoomController extends ChangeNotifier {
 
   Future<void> init() async {
     final stored = await _registry.load();
-    final snapshot = stored ?? createSeedRegistry();
+    final snapshot = stored ?? RegistrySnapshot.empty();
     _rooms = [...snapshot.rooms]
       ..sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
     _devices = [...snapshot.devices];
@@ -106,10 +110,6 @@ class RoomController extends ChangeNotifier {
     }
     _loaded = true;
     notifyListeners();
-
-    if (stored == null) {
-      unawaited(_persist());
-    }
 
     await _engine.init(
       targetFps: _targetFps,
@@ -132,11 +132,167 @@ class RoomController extends ChangeNotifier {
     }
   }
 
+  // ---------------------------------------------------------------------------
+  // Room CRUD
+  // ---------------------------------------------------------------------------
+
   void selectRoom(String roomId) {
     if (_selectedRoomId == roomId) return;
     _selectedRoomId = roomId;
     notifyListeners();
   }
+
+  Future<RoomRecord> addRoom(String name) async {
+    final trimmed = name.trim();
+    final slug = _slugify(trimmed.isEmpty ? 'room' : trimmed);
+    var id = slug;
+    var n = 2;
+    while (_rooms.any((r) => r.id == id)) {
+      id = '${slug}_$n';
+      n++;
+    }
+    final room = RoomRecord(
+      id: id,
+      name: trimmed.isEmpty ? 'Room ${_rooms.length + 1}' : trimmed,
+      sortOrder: _rooms.length,
+    );
+    _rooms = [..._rooms, room];
+    _selectedRoomId = room.id;
+    notifyListeners();
+    await _persist();
+    return room;
+  }
+
+  Future<void> renameRoom(String roomId, String newName) async {
+    final trimmed = newName.trim();
+    if (trimmed.isEmpty) return;
+    _rooms = _rooms
+        .map(
+          (r) => r.id == roomId
+              ? RoomRecord(id: r.id, name: trimmed, sortOrder: r.sortOrder)
+              : r,
+        )
+        .toList(growable: false);
+    notifyListeners();
+    await _persist();
+  }
+
+  Future<void> removeRoom(String roomId) async {
+    _rooms = _rooms.where((r) => r.id != roomId).toList(growable: false);
+    _devices = _devices.where((d) => d.roomId != roomId).toList(growable: false);
+    _scenes = _scenes.where((s) => s.roomId != roomId).toList(growable: false);
+    if (_selectedRoomId == roomId) {
+      _selectedRoomId = _rooms.isNotEmpty ? _rooms.first.id : '';
+    }
+    _engine.configure(targets: streamTargets);
+    notifyListeners();
+    await _persist();
+  }
+
+  /// Ensures at least one room exists (creating a default room if empty).
+  Future<RoomRecord> ensureDefaultRoom() async {
+    if (_rooms.isNotEmpty) {
+      final selected = _rooms.where((r) => r.id == _selectedRoomId);
+      return selected.isNotEmpty ? selected.first : _rooms.first;
+    }
+    return addRoom('General');
+  }
+
+  // ---------------------------------------------------------------------------
+  // Device CRUD & LAN Scan
+  // ---------------------------------------------------------------------------
+
+  Future<void> addDevice(LightDevice device) async {
+    var targetRoomId = device.roomId;
+    if (!_rooms.any((r) => r.id == targetRoomId)) {
+      final room = await ensureDefaultRoom();
+      targetRoomId = room.id;
+    }
+    var id = device.id;
+    var n = 2;
+    while (_devices.any((d) => d.id == id)) {
+      id = '${device.id}_$n';
+      n++;
+    }
+    final normalized = device.copyWith(roomId: targetRoomId);
+    final toSave = id == device.id
+        ? normalized
+        : LightDevice(
+            id: id,
+            name: normalized.name,
+            roomId: normalized.roomId,
+            protocol: normalized.protocol,
+            host: normalized.host,
+            port: normalized.port,
+            macAddress: normalized.macAddress,
+            mdnsName: normalized.mdnsName,
+            capabilities: normalized.capabilities,
+            state: normalized.state,
+            reachability: normalized.reachability,
+            lastRttMs: normalized.lastRttMs,
+            lastSeenAt: normalized.lastSeenAt,
+            haEntityId: normalized.haEntityId,
+            streamingEnabled: normalized.streamingEnabled,
+          );
+
+    _devices = [..._devices, toSave];
+    _selectedRoomId = toSave.roomId;
+    _engine.configure(targets: streamTargets);
+    notifyListeners();
+    await _persist();
+  }
+
+  Future<void> updateDevice(LightDevice updated) async {
+    final idx = _devices.indexWhere((d) => d.id == updated.id);
+    if (idx == -1) return;
+    final list = List<LightDevice>.from(_devices);
+    list[idx] = updated;
+    _devices = list;
+    _engine.configure(targets: streamTargets);
+    notifyListeners();
+    await _persist();
+  }
+
+  Future<void> removeDevice(String deviceId) async {
+    _devices = _devices.where((d) => d.id != deviceId).toList(growable: false);
+    _engine.configure(targets: streamTargets);
+    notifyListeners();
+    await _persist();
+  }
+
+  /// Moves a device to [targetRoomId] (creating the room isn't needed if it
+  /// already exists) and persists immediately.
+  Future<void> moveDeviceToRoom(String deviceId, String targetRoomId) async {
+    if (!_rooms.any((r) => r.id == targetRoomId)) return;
+    _updateDevice(deviceId, (d) => d.copyWith(roomId: targetRoomId));
+    await _persist();
+  }
+
+  /// Turns every device in [roomId] on or off together.
+  Future<void> setRoomPower(String roomId, bool on) async {
+    final targets = devicesForRoom(roomId);
+    for (final d in targets) {
+      await _dispatch(d.id, LightCommand(power: on));
+    }
+  }
+
+  Future<List<LightDevice>> scanLan({
+    void Function(LanScanProgress progress)? onProgress,
+  }) async {
+    final defaultRoomId =
+        _selectedRoomId.isNotEmpty ? _selectedRoomId : 'general';
+    return _scanner.scan(
+      defaultRoomId: defaultRoomId,
+      existing: _devices,
+      onProgress: onProgress,
+    );
+  }
+
+  void cancelScan() => _scanner.cancel();
+
+  // ---------------------------------------------------------------------------
+  // Device Controls
+  // ---------------------------------------------------------------------------
 
   Future<void> togglePower(String deviceId, bool on) =>
       _dispatch(deviceId, LightCommand(power: on));
@@ -276,8 +432,14 @@ class RoomController extends ChangeNotifier {
         ),
       );
 
+  static String _slugify(String input) => input
+      .toLowerCase()
+      .replaceAll(RegExp(r'[^a-z0-9]+'), '_')
+      .replaceAll(RegExp(r'^_+|_+$'), '');
+
   @override
   Future<void> dispose() async {
+    _scanner.cancel();
     for (final driver in _drivers.values.toSet()) {
       await driver.dispose();
     }

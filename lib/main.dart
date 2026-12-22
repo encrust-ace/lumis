@@ -25,7 +25,7 @@ Future<void> main() async {
   final controller = RoomController(
     registry: JsonFileDeviceRegistry(_defaultRegistryFile()),
     engine: LumisEngineController(),
-    useMockDrivers: true,
+    useMockDrivers: false,
   );
   await controller.init();
 

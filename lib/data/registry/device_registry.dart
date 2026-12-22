@@ -20,6 +20,12 @@ class RegistrySnapshot {
   final List<ScenePreset> scenes;
   final DateTime? savedAt;
 
+  factory RegistrySnapshot.empty() => const RegistrySnapshot(
+        rooms: [],
+        devices: [],
+        scenes: [],
+      );
+
   RegistrySnapshot copyWith({
     List<RoomRecord>? rooms,
     List<LightDevice>? devices,
