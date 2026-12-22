@@ -3,19 +3,6 @@ import 'dart:typed_data';
 import '../models/color.dart';
 import '../models/scene.dart';
 
-/// Active audio capture mode feeding the DSP Isolate.
-enum AudioInputMode {
-  /// Real microphone capture on Android (`AudioRecord` + 16-band FFT).
-  liveMic('Live Mic', 'Reads your device microphone in real time'),
-
-  /// Deterministic synthetic wave for previewing effects without audio.
-  synthetic('Test Signal', 'Built-in 120 BPM preview wave');
-
-  const AudioInputMode(this.label, this.description);
-  final String label;
-  final String description;
-}
-
 /// How audio input levels are normalized inside the DSP Isolate.
 enum GainMode {
   /// Dynamically tracks peak energy and gently boosts quiet audio while
@@ -60,8 +47,7 @@ class EngineTelemetry {
     required this.activeEffect,
     required this.previewRgb,
     required this.nativeDspLoaded,
-    this.audioSourceName = 'Live Mic',
-    this.audioInputMode = AudioInputMode.liveMic,
+    this.audioSourceName = 'Live Microphone',
     this.gainMode = GainMode.auto,
     this.appliedGain = 1.0,
     this.targetCount = 0,
@@ -82,7 +68,6 @@ class EngineTelemetry {
 
   final bool nativeDspLoaded;
   final String audioSourceName;
-  final AudioInputMode audioInputMode;
   final GainMode gainMode;
 
   /// Current effective gain multiplier applied by AGC or manual setting.
@@ -125,7 +110,6 @@ final class ConfigureEngineCommand extends EngineCommand {
     this.primaryColor,
     this.brightness,
     this.targets,
-    this.audioInputMode,
     this.gainMode,
     this.manualGain,
     this.noiseGate,
@@ -141,7 +125,6 @@ final class ConfigureEngineCommand extends EngineCommand {
   final RgbColor? primaryColor;
   final int? brightness;
   final List<StreamTarget>? targets;
-  final AudioInputMode? audioInputMode;
   final GainMode? gainMode;
   final double? manualGain;
   final double? noiseGate;
@@ -168,4 +151,10 @@ final class ExternalAudioFrameCommand extends EngineCommand {
 
 final class ShutdownEngineCommand extends EngineCommand {
   const ShutdownEngineCommand();
+}
+
+/// Proactively re-binds the UDP/DDP socket (e.g. after Android screen unlock
+/// or Wi-Fi power-save recovery).
+final class RebindUdpSocketCommand extends EngineCommand {
+  const RebindUdpSocketCommand();
 }

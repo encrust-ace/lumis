@@ -8,7 +8,6 @@ import '../drivers/ddp_packet.dart';
 import '../models/color.dart';
 import '../models/scene.dart';
 import 'audio_frame.dart';
-import 'audio_source.dart';
 import 'effects.dart';
 import 'engine_protocol.dart';
 import 'native_dsp.dart';
@@ -22,7 +21,6 @@ Future<void> engineWorkerMain(SendPort uiPort) async {
   final commandPort = ReceivePort();
   uiPort.send(commandPort.sendPort);
 
-  final audioSource = SyntheticAudioSource();
   final previewRenderer = EffectRenderer();
   final Map<String, EffectRenderer> targetRenderers = {};
   final framer = DdpFramer();
@@ -36,7 +34,6 @@ Future<void> engineWorkerMain(SendPort uiPort) async {
   List<StreamTarget> targets = const [];
   EffectParams effectParams = const EffectParams();
 
-  AudioInputMode audioInputMode = AudioInputMode.liveMic;
   AudioMetrics latestExternalAudio = AudioMetrics.silent();
   int lastExternalAudioUs = 0;
 
@@ -55,6 +52,7 @@ Future<void> engineWorkerMain(SendPort uiPort) async {
   int totalPacketsSent = 0;
   int lastReportUs = 0;
   int lastTickUs = 0;
+  int consecutiveSendFailures = 0;
   bool tickBusy = false;
 
   const previewPixels = 48;
@@ -106,13 +104,19 @@ Future<void> engineWorkerMain(SendPort uiPort) async {
     udpSocket = null;
   }
 
+  Future<void> rebindSocket() async {
+    closeSocket();
+    consecutiveSendFailures = 0;
+    await ensureSocket();
+  }
+
   void sendTelemetry(double energy, double beat, int nowUs) {
     final elapsedUs = math.max(1, nowUs - lastReportUs);
     final actualFps = (windowFrames * 1e6) / elapsedUs;
     final pps = (windowPackets * 1e6) / elapsedUs;
-    final sourceLabel = audioInputMode == AudioInputMode.liveMic
-        ? (Platform.isAndroid ? 'Live Microphone (FFT)' : 'Live Input (no capture yet)')
-        : audioSource.name;
+    final sourceLabel = activeEffect.isAudioReactive
+        ? (Platform.isAndroid ? 'Live Microphone (FFT)' : 'Live Input')
+        : 'Mic paused (plain effect)';
 
     uiPort.send(
       EngineTelemetry(
@@ -128,7 +132,6 @@ Future<void> engineWorkerMain(SendPort uiPort) async {
         previewRgb: Uint8List.fromList(previewBuffer),
         nativeDspLoaded: nativeDsp.isLoaded,
         audioSourceName: sourceLabel,
-        audioInputMode: audioInputMode,
         gainMode: gainMode,
         appliedGain: appliedGain,
         targetCount: targets.length,
@@ -172,15 +175,14 @@ Future<void> engineWorkerMain(SendPort uiPort) async {
         lastTickUs = nowUs;
 
         final elapsedSeconds = nowUs / 1e6;
-        final AudioMetrics rawAudio;
-        if (audioInputMode == AudioInputMode.liveMic) {
-          // Never fake audio with the test wave while Live Mic is selected.
+        final AudioMetrics audio;
+        if (activeEffect.isAudioReactive) {
           final stale = (nowUs - lastExternalAudioUs) > 400000;
-          rawAudio = stale ? AudioMetrics.silent() : latestExternalAudio;
+          final rawAudio = stale ? AudioMetrics.silent() : latestExternalAudio;
+          audio = processGain(rawAudio);
         } else {
-          rawAudio = audioSource.sample(elapsedSeconds);
+          audio = AudioMetrics.silent();
         }
-        final audio = processGain(rawAudio);
 
         previewRenderer.render(
           mode: activeEffect,
@@ -223,10 +225,29 @@ Future<void> engineWorkerMain(SendPort uiPort) async {
           if (udpSocket != null) {
             final addr = InternetAddress.tryParse(target.host);
             if (addr != null) {
+              var hadFailure = false;
               for (final pkt in packets) {
-                udpSocket!.send(pkt.encode(), addr, target.port);
+                try {
+                  final bytesSent =
+                      udpSocket!.send(pkt.encode(), addr, target.port);
+                  if (bytesSent <= 0) hadFailure = true;
+                } catch (_) {
+                  hadFailure = true;
+                }
+              }
+              if (hadFailure) {
+                consecutiveSendFailures++;
+                if (consecutiveSendFailures >= 3) {
+                  // Android may have invalidated the UDP fd during screen lock
+                  // or Wi-Fi doze — rebind automatically.
+                  unawaited(rebindSocket());
+                }
+              } else {
+                consecutiveSendFailures = 0;
               }
             }
+          } else {
+            unawaited(ensureSocket());
           }
           framePackets += packets.length;
         }
@@ -273,9 +294,6 @@ Future<void> engineWorkerMain(SendPort uiPort) async {
       if (message.targets != null) {
         targets = message.targets!;
       }
-      if (message.audioInputMode != null) {
-        audioInputMode = message.audioInputMode!;
-      }
       if (message.gainMode != null) gainMode = message.gainMode!;
       if (message.manualGain != null) {
         manualGain = message.manualGain!.clamp(0.2, 4.0);
@@ -301,10 +319,11 @@ Future<void> engineWorkerMain(SendPort uiPort) async {
       } else if (!running) {
         sendTelemetry(0, 0, stopwatch.elapsedMicroseconds);
       }
+    } else if (message is RebindUdpSocketCommand) {
+      await rebindSocket();
     } else if (message is ShutdownEngineCommand) {
       stopLoop();
       closeSocket();
-      audioSource.dispose();
       commandPort.close();
       break;
     }

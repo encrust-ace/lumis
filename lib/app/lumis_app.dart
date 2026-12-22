@@ -33,8 +33,28 @@ class _LumisShell extends StatefulWidget {
   State<_LumisShell> createState() => _LumisShellState();
 }
 
-class _LumisShellState extends State<_LumisShell> {
+class _LumisShellState extends State<_LumisShell> with WidgetsBindingObserver {
   int _index = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      // Android can invalidate UDP sockets during screen lock / Wi-Fi doze.
+      widget.controller.engine.rebindUdpSocket();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {

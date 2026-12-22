@@ -11,10 +11,8 @@ import 'engine_protocol.dart';
 import 'engine_worker.dart';
 
 /// UI-facing facade that owns the background DSP/streaming [Isolate] and
-/// bridges Android live microphone FFT frames into it.
-///
-/// Widgets only observe [telemetry] (`ValueListenable<EngineTelemetry>`) at a
-/// throttled ~12 Hz cadence; no sockets or FFT math ever execute on the UI thread.
+/// automatically captures live Android microphone FFT frames **only** when a
+/// music-reactive effect is selected and running.
 class LumisEngineController {
   LumisEngineController({this.spawnIsolate = true});
 
@@ -38,7 +36,7 @@ class LumisEngineController {
   StreamSubscription<dynamic>? _micSub;
   bool _initialized = false;
   bool _running = false;
-  AudioInputMode _inputMode = AudioInputMode.liveMic;
+  EffectMode _effectMode = EffectMode.scroll;
 
   bool get isInitialized => _initialized;
 
@@ -48,10 +46,9 @@ class LumisEngineController {
     RgbColor primaryColor = const RgbColor(72, 180, 255),
     int brightness = 210,
     List<StreamTarget> targets = const [],
-    AudioInputMode audioInputMode = AudioInputMode.liveMic,
   }) async {
     if (_initialized) return;
-    _inputMode = audioInputMode;
+    _effectMode = effectMode;
     if (!spawnIsolate) {
       _initialized = true;
       return;
@@ -81,7 +78,6 @@ class LumisEngineController {
       primaryColor: primaryColor,
       brightness: brightness,
       targets: targets,
-      audioInputMode: audioInputMode,
     );
   }
 
@@ -104,20 +100,24 @@ class LumisEngineController {
 
   Future<void> start() async {
     _running = true;
-    if (_inputMode == AudioInputMode.liveMic && Platform.isAndroid) {
-      final ok = await _startAndroidMic();
-      if (!ok) {
-        _running = false;
-        return;
-      }
-    }
+    await _syncMicWithEffect();
     _workerPort?.send(const StartEngineCommand());
   }
 
-  Future<void> stop() async {
-    _running = false;
-    await _stopAndroidMic();
-    _workerPort?.send(const StopEngineCommand());
+  void stop() => _workerPort?.send(const StopEngineCommand());
+
+  /// Re-binds the UDP/DDP socket after screen unlock or Wi-Fi reconnect.
+  void rebindUdpSocket() => _workerPort?.send(const RebindUdpSocketCommand());
+
+  /// Automatically starts or stops the microphone based on whether the active
+  /// effect is music-reactive and the stream is running.
+  Future<void> _syncMicWithEffect() async {
+    if (!Platform.isAndroid) return;
+    if (_running && _effectMode.isAudioReactive) {
+      await _startAndroidMic();
+    } else {
+      await _stopAndroidMic();
+    }
   }
 
   Future<bool> _startAndroidMic() async {
@@ -175,7 +175,6 @@ class LumisEngineController {
     RgbColor? primaryColor,
     int? brightness,
     List<StreamTarget>? targets,
-    AudioInputMode? audioInputMode,
     GainMode? gainMode,
     double? manualGain,
     double? noiseGate,
@@ -185,18 +184,9 @@ class LumisEngineController {
     double? decay,
     double? speed,
   }) {
-    if (audioInputMode != null && audioInputMode != _inputMode) {
-      _inputMode = audioInputMode;
-      if (_running) {
-        if (_inputMode == AudioInputMode.liveMic && Platform.isAndroid) {
-          unawaited(_startAndroidMic());
-        } else {
-          unawaited(_stopAndroidMic());
-        }
-      }
-      if (_inputMode == AudioInputMode.synthetic) {
-        micStatusMessage.value = null;
-      }
+    if (effectMode != null && effectMode != _effectMode) {
+      _effectMode = effectMode;
+      unawaited(_syncMicWithEffect());
     }
     _workerPort?.send(
       ConfigureEngineCommand(
@@ -205,7 +195,6 @@ class LumisEngineController {
         primaryColor: primaryColor,
         brightness: brightness,
         targets: targets,
-        audioInputMode: audioInputMode,
         gainMode: gainMode,
         manualGain: manualGain,
         noiseGate: noiseGate,

@@ -64,7 +64,9 @@ class EffectsScreen extends StatelessWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                'Audio-Reactive Stream',
+                                activeMode.isAudioReactive
+                                    ? 'Audio-Reactive Stream'
+                                    : 'LED Stream',
                                 style: Theme.of(context)
                                     .textTheme
                                     .titleSmall
@@ -123,14 +125,16 @@ class EffectsScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: 14),
                     _StripPreviewBar(rgb: telemetry.previewRgb),
-                    const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        _MiniMeter(label: 'Energy', value: telemetry.energy),
-                        const SizedBox(width: 12),
-                        _MiniMeter(label: 'Beat', value: telemetry.beat),
-                      ],
-                    ),
+                    if (activeMode.isAudioReactive) ...[
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          _MiniMeter(label: 'Energy', value: telemetry.energy),
+                          const SizedBox(width: 12),
+                          _MiniMeter(label: 'Beat', value: telemetry.beat),
+                        ],
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -444,171 +448,139 @@ class EffectsScreen extends StatelessWidget {
             ),
             const SizedBox(height: 16),
 
-            // 3. Audio source & Auto Gain (AGC) / Manual Boost / Noise Gate
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Text(
-                          'AUDIO INPUT & GAIN',
-                          style: Theme.of(context).textTheme.labelSmall
-                              ?.copyWith(
-                                color: LumisTheme.textMuted,
-                                letterSpacing: 1.2,
-                              ),
-                        ),
-                        const Spacer(),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 3,
-                          ),
-                          decoration: BoxDecoration(
-                            color: LumisTheme.surfaceHigh,
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: LumisTheme.border),
-                          ),
-                          child: Text(
-                            'Gain ${telemetry.appliedGain.toStringAsFixed(2)}×',
+            // 3. Audio gain controls (only shown for music-reactive effects)
+            if (activeMode.isAudioReactive)
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Text(
+                            'MIC GAIN & SENSITIVITY',
                             style: Theme.of(context).textTheme.labelSmall
                                 ?.copyWith(
-                                  color: LumisTheme.accent,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    Row(
-                      children: [
-                        Icon(
-                          controller.audioInputMode == AudioInputMode.liveMic
-                              ? Icons.mic_none
-                              : Icons.graphic_eq,
-                          size: 18,
-                          color: LumisTheme.textMuted,
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                telemetry.audioSourceName,
-                                style: Theme.of(context).textTheme.bodyMedium
-                                    ?.copyWith(fontWeight: FontWeight.w500),
-                              ),
-                              Text(
-                                controller.audioInputMode ==
-                                        AudioInputMode.liveMic
-                                    ? 'Android: asks mic permission when you press Start'
-                                    : 'Using synthetic 120 BPM preview signal',
-                                style: const TextStyle(
                                   color: LumisTheme.textMuted,
-                                  fontSize: 12,
+                                  letterSpacing: 1.2,
                                 ),
-                              ),
-                            ],
                           ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    SegmentedButton<AudioInputMode>(
-                      showSelectedIcon: false,
-                      segments: const [
-                        ButtonSegment(
-                          value: AudioInputMode.liveMic,
-                          icon: Icon(Icons.mic, size: 16),
-                          label: Text('Live Mic'),
-                        ),
-                        ButtonSegment(
-                          value: AudioInputMode.synthetic,
-                          icon: Icon(Icons.waves, size: 16),
-                          label: Text('Test Signal'),
-                        ),
-                      ],
-                      selected: {controller.audioInputMode},
-                      onSelectionChanged: (sel) {
-                        LumisHaptics.tick();
-                        controller.setAudioInputMode(sel.first);
-                      },
-                    ),
-                    ValueListenableBuilder<String?>(
-                      valueListenable: controller.engine.micStatusMessage,
-                      builder: (_, message, _) {
-                        if (message == null) return const SizedBox.shrink();
-                        return Padding(
-                          padding: const EdgeInsets.only(top: 10),
-                          child: Text(
-                            message,
-                            style: const TextStyle(
-                              color: LumisTheme.warnAmber,
-                              fontSize: 12,
+                          const Spacer(),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: LumisTheme.surfaceHigh,
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(color: LumisTheme.border),
+                            ),
+                            child: Text(
+                              'Gain ${telemetry.appliedGain.toStringAsFixed(2)}×',
+                              style: Theme.of(context).textTheme.labelSmall
+                                  ?.copyWith(
+                                    color: LumisTheme.accent,
+                                    fontWeight: FontWeight.w600,
+                                  ),
                             ),
                           ),
-                        );
-                      },
-                    ),
-                    const SizedBox(height: 14),
-                    SegmentedButton<GainMode>(
-                      showSelectedIcon: false,
-                      segments: const [
-                        ButtonSegment(
-                          value: GainMode.auto,
-                          icon: Icon(Icons.auto_fix_high, size: 16),
-                          label: Text('Auto Boost (AGC)'),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          const Icon(
+                            Icons.mic,
+                            size: 16,
+                            color: LumisTheme.accent,
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              telemetry.running
+                                  ? 'Listening to microphone automatically'
+                                  : 'Mic activates automatically when you press Start',
+                              style: const TextStyle(
+                                color: LumisTheme.textMuted,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      ValueListenableBuilder<String?>(
+                        valueListenable: controller.engine.micStatusMessage,
+                        builder: (_, message, _) {
+                          if (message == null) return const SizedBox.shrink();
+                          return Padding(
+                            padding: const EdgeInsets.only(top: 8),
+                            child: Text(
+                              message,
+                              style: const TextStyle(
+                                color: LumisTheme.warnAmber,
+                                fontSize: 12,
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                      const SizedBox(height: 12),
+                      SegmentedButton<GainMode>(
+                        showSelectedIcon: false,
+                        segments: const [
+                          ButtonSegment(
+                            value: GainMode.auto,
+                            icon: Icon(Icons.auto_fix_high, size: 16),
+                            label: Text('Auto Boost (AGC)'),
+                          ),
+                          ButtonSegment(
+                            value: GainMode.manual,
+                            icon: Icon(Icons.tune, size: 16),
+                            label: Text('Manual'),
+                          ),
+                        ],
+                        selected: {controller.gainMode},
+                        onSelectionChanged: (sel) {
+                          LumisHaptics.tick();
+                          controller.setGainMode(sel.first);
+                        },
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        controller.gainMode == GainMode.auto
+                            ? 'Recommended: automatically boosts quiet songs and keeps loud drops from clipping.'
+                            : 'Fixed sensitivity multiplier applied before effects render.',
+                        style: const TextStyle(
+                          color: LumisTheme.textMuted,
+                          fontSize: 12,
                         ),
-                        ButtonSegment(
-                          value: GainMode.manual,
-                          icon: Icon(Icons.tune, size: 16),
-                          label: Text('Manual'),
+                      ),
+                      if (controller.gainMode == GainMode.manual) ...[
+                        const SizedBox(height: 6),
+                        _LabeledSlider(
+                          label: 'Boost',
+                          valueText:
+                              '${controller.manualGain.toStringAsFixed(1)}×',
+                          value: controller.manualGain,
+                          min: 0.2,
+                          max: 4.0,
+                          onChanged: controller.setManualGain,
                         ),
                       ],
-                      selected: {controller.gainMode},
-                      onSelectionChanged: (sel) {
-                        LumisHaptics.tick();
-                        controller.setGainMode(sel.first);
-                      },
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      controller.gainMode == GainMode.auto
-                          ? 'Recommended: automatically boosts quiet songs and keeps loud drops from clipping.'
-                          : 'Fixed sensitivity multiplier applied before effects render.',
-                      style: const TextStyle(
-                        color: LumisTheme.textMuted,
-                        fontSize: 12,
-                      ),
-                    ),
-                    if (controller.gainMode == GainMode.manual) ...[
-                      const SizedBox(height: 6),
                       _LabeledSlider(
-                        label: 'Boost',
-                        valueText: '${controller.manualGain.toStringAsFixed(1)}×',
-                        value: controller.manualGain,
-                        min: 0.2,
-                        max: 4.0,
-                        onChanged: controller.setManualGain,
+                        label: 'Noise gate',
+                        valueText: '${(controller.noiseGate * 100).round()}%',
+                        value: controller.noiseGate,
+                        min: 0.0,
+                        max: 0.35,
+                        onChanged: controller.setNoiseGate,
                       ),
                     ],
-                    _LabeledSlider(
-                      label: 'Noise gate',
-                      valueText: '${(controller.noiseGate * 100).round()}%',
-                      value: controller.noiseGate,
-                      min: 0.0,
-                      max: 0.35,
-                      onChanged: controller.setNoiseGate,
-                    ),
-                  ],
+                  ),
                 ),
               ),
-            ),
             const SizedBox(height: 16),
 
             // 4. Target devices receiving this effect
