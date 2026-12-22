@@ -31,7 +31,7 @@ class WledDriver extends LightDriver {
   @override
   Future<DriverResult<LightState>> fetchState(
     LightDevice device, {
-    Duration timeout = const Duration(milliseconds: 800),
+    Duration timeout = const Duration(milliseconds: 1500),
   }) {
     return _gate.run(device.id, () async {
       final sw = Stopwatch()..start();
@@ -43,6 +43,7 @@ class WledDriver extends LightDriver {
           path: '/json/state',
         );
         final req = await _httpClient.getUrl(uri).timeout(timeout);
+        req.persistentConnection = false;
         final res = await req.close().timeout(timeout);
         final body = await res.transform(utf8.decoder).join().timeout(timeout);
         sw.stop();
@@ -87,7 +88,7 @@ class WledDriver extends LightDriver {
   Future<DriverResult<LightState>> applyCommand(
     LightDevice device,
     LightCommand command, {
-    Duration timeout = const Duration(milliseconds: 800),
+    Duration timeout = const Duration(milliseconds: 1500),
   }) {
     return _gate.run(device.id, () async {
       final sw = Stopwatch()..start();
@@ -98,10 +99,14 @@ class WledDriver extends LightDriver {
           port: device.effectivePort,
           path: '/json/state',
         );
-        final payload = buildStatePayload(command);
+        final bodyBytes = utf8.encode(jsonEncode(buildStatePayload(command)));
         final req = await _httpClient.postUrl(uri).timeout(timeout);
+        req.persistentConnection = false;
         req.headers.contentType = ContentType.json;
-        req.write(jsonEncode(payload));
+        // Explicit Content-Length avoids chunked encoding, which some WLED
+        // ESP8266/ESP32 builds reject or stall on.
+        req.contentLength = bodyBytes.length;
+        req.add(bodyBytes);
         final res = await req.close().timeout(timeout);
         await res.drain<void>().timeout(timeout);
         sw.stop();

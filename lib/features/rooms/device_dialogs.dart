@@ -11,39 +11,72 @@ Future<void> showRoomEditorDialog(
   required RoomController controller,
   RoomRecord? existing,
 }) async {
-  final textCtrl = TextEditingController(text: existing?.name ?? '');
   final result = await showDialog<String>(
     context: context,
-    builder: (ctx) => AlertDialog(
-      backgroundColor: LumisTheme.surface,
-      title: Text(existing == null ? 'Add Room' : 'Rename Room'),
-      content: TextField(
-        controller: textCtrl,
-        autofocus: true,
-        decoration: const InputDecoration(
-          labelText: 'Room name',
-          hintText: 'e.g. Desk, Living Room, Bedroom',
-        ),
-        onSubmitted: (v) => Navigator.pop(ctx, v.trim()),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(ctx),
-          child: const Text('Cancel'),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.pop(ctx, textCtrl.text.trim()),
-          child: Text(existing == null ? 'Add' : 'Save'),
-        ),
-      ],
+    builder: (_) => _RoomEditorDialog(
+      title: existing == null ? 'Add Room' : 'Rename Room',
+      confirmLabel: existing == null ? 'Add' : 'Save',
+      initialName: existing?.name ?? '',
     ),
   );
-  textCtrl.dispose();
   if (result == null || result.isEmpty) return;
   if (existing == null) {
     await controller.addRoom(result);
   } else {
     await controller.renameRoom(existing.id, result);
+  }
+}
+
+class _RoomEditorDialog extends StatefulWidget {
+  const _RoomEditorDialog({
+    required this.title,
+    required this.confirmLabel,
+    this.initialName = '',
+  });
+
+  final String title;
+  final String confirmLabel;
+  final String initialName;
+
+  @override
+  State<_RoomEditorDialog> createState() => _RoomEditorDialogState();
+}
+
+class _RoomEditorDialogState extends State<_RoomEditorDialog> {
+  late final TextEditingController _textCtrl =
+      TextEditingController(text: widget.initialName);
+
+  @override
+  void dispose() {
+    _textCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: LumisTheme.surface,
+      title: Text(widget.title),
+      content: TextField(
+        controller: _textCtrl,
+        autofocus: true,
+        decoration: const InputDecoration(
+          labelText: 'Room name',
+          hintText: 'e.g. Desk, Living Room, Bedroom',
+        ),
+        onSubmitted: (v) => Navigator.pop(context, v.trim()),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, _textCtrl.text.trim()),
+          child: Text(widget.confirmLabel),
+        ),
+      ],
+    );
   }
 }
 
@@ -53,283 +86,320 @@ Future<void> showDeviceEditorDialog(
   required RoomController controller,
   LightDevice? existing,
 }) async {
-  final isEditing = existing != null;
-  final nameCtrl = TextEditingController(text: existing?.name ?? '');
-  final hostCtrl = TextEditingController(text: existing?.host ?? '');
-  final portCtrl = TextEditingController(
-    text: existing?.port?.toString() ?? '',
-  );
-  final pixelsCtrl = TextEditingController(
-    text: (existing?.capabilities.pixelCount ?? 60).toString(),
-  );
-  final macCtrl = TextEditingController(text: existing?.macAddress ?? '');
-  final haCtrl = TextEditingController(text: existing?.haEntityId ?? '');
-  final newRoomCtrl = TextEditingController();
-
-  var protocol = existing?.protocol ?? LightProtocol.wled;
-  if (protocol == LightProtocol.mock) protocol = LightProtocol.wled;
-
-  final rooms = controller.rooms;
-  var roomId =
-      existing?.roomId ??
-      (controller.selectedRoomId.isNotEmpty
-          ? controller.selectedRoomId
-          : (rooms.isNotEmpty ? rooms.first.id : '__new__'));
-  var streaming =
-      existing?.streamingEnabled ?? (protocol == LightProtocol.wled);
-  var supportsCct =
-      existing?.capabilities.supportsCct ?? (protocol != LightProtocol.wled);
-  String? errorText;
-
   await showDialog<void>(
     context: context,
-    builder: (ctx) => StatefulBuilder(
-      builder: (ctx, setState) {
-        final isWled = protocol == LightProtocol.wled;
-        final defaultPort = switch (protocol) {
-          LightProtocol.wiz => 38899,
-          _ => 80,
-        };
-
-        Future<void> save() async {
-          final host = hostCtrl.text.trim();
-          final name = nameCtrl.text.trim();
-          if (host.isEmpty) {
-            setState(() => errorText = 'IP address or hostname is required.');
-            return;
-          }
-          if (name.isEmpty) {
-            setState(() => errorText = 'Device name is required.');
-            return;
-          }
-
-          var targetRoomId = roomId;
-          if (targetRoomId == '__new__') {
-            final rName = newRoomCtrl.text.trim();
-            final created = await controller.addRoom(
-              rName.isEmpty ? 'General' : rName,
-            );
-            targetRoomId = created.id;
-          }
-
-          final parsedPort = int.tryParse(portCtrl.text.trim());
-          final parsedPixels = (int.tryParse(pixelsCtrl.text.trim()) ?? 1)
-              .clamp(1, 5000);
-          final mac = macCtrl.text.trim().isEmpty ? null : macCtrl.text.trim();
-          final ha = haCtrl.text.trim().isEmpty ? null : haCtrl.text.trim();
-
-          final id =
-              existing?.id ??
-              '${protocol.name}_${host.replaceAll(RegExp(r'[^a-zA-Z0-9]'), '_')}';
-
-          final device = LightDevice(
-            id: id,
-            name: name,
-            roomId: targetRoomId,
-            protocol: protocol,
-            host: host,
-            port: parsedPort,
-            macAddress: mac,
-            haEntityId: ha,
-            streamingEnabled: isWled ? streaming : false,
-            reachability: existing?.reachability ?? ReachabilityStatus.unknown,
-            lastRttMs: existing?.lastRttMs,
-            lastSeenAt: existing?.lastSeenAt,
-            state: existing?.state ?? const LightState(),
-            capabilities: DeviceCapabilities(
-              supportsRgb: true,
-              supportsCct: supportsCct,
-              supportsBrightness: true,
-              supportsEffects: isWled,
-              supportsDdp: isWled,
-              pixelCount: isWled ? parsedPixels : 1,
-            ),
-          );
-
-          if (isEditing) {
-            await controller.updateDevice(device);
-          } else {
-            await controller.addDevice(device);
-          }
-          LumisHaptics.confirm();
-          if (ctx.mounted) Navigator.pop(ctx);
-        }
-
-        return AlertDialog(
-          backgroundColor: LumisTheme.surface,
-          title: Text(isEditing ? 'Edit Device' : 'Add Device'),
-          content: SizedBox(
-            width: 400,
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  TextField(
-                    controller: nameCtrl,
-                    decoration: const InputDecoration(
-                      labelText: 'Name',
-                      hintText: 'e.g. Desk Strip',
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    'Protocol',
-                    style: Theme.of(ctx).textTheme.labelMedium
-                        ?.copyWith(color: LumisTheme.textMuted),
-                  ),
-                  const SizedBox(height: 8),
-                  SegmentedButton<LightProtocol>(
-                    showSelectedIcon: false,
-                    segments: const [
-                      ButtonSegment(
-                        value: LightProtocol.wled,
-                        label: Text('WLED'),
-                      ),
-                      ButtonSegment(
-                        value: LightProtocol.wiz,
-                        label: Text('WiZ'),
-                      ),
-                      ButtonSegment(
-                        value: LightProtocol.esphome,
-                        label: Text('ESPHome'),
-                      ),
-                    ],
-                    selected: {protocol},
-                    onSelectionChanged: (selection) {
-                      final v = selection.first;
-                      setState(() {
-                        protocol = v;
-                        if (v == LightProtocol.wled) {
-                          streaming = true;
-                          supportsCct = false;
-                        } else {
-                          streaming = false;
-                          supportsCct = true;
-                        }
-                      });
-                    },
-                  ),
-                  const SizedBox(height: 16),
-                  DropdownMenu<String>(
-                    initialSelection: roomId,
-                    expandedInsets: EdgeInsets.zero,
-                    label: const Text('Room'),
-                    dropdownMenuEntries: [
-                      for (final r in rooms)
-                        DropdownMenuEntry(value: r.id, label: r.name),
-                      const DropdownMenuEntry(
-                        value: '__new__',
-                        label: '+ New room…',
-                      ),
-                    ],
-                    onSelected: (v) {
-                      if (v != null) setState(() => roomId = v);
-                    },
-                  ),
-                  if (roomId == '__new__') ...[
-                    const SizedBox(height: 8),
-                    TextField(
-                      controller: newRoomCtrl,
-                      decoration: const InputDecoration(
-                        labelText: 'New room name',
-                        hintText: 'e.g. Studio',
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        flex: 3,
-                        child: TextField(
-                          controller: hostCtrl,
-                          decoration: const InputDecoration(
-                            labelText: 'IP / Hostname',
-                            hintText: '192.168.1.41',
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: TextField(
-                          controller: portCtrl,
-                          keyboardType: TextInputType.number,
-                          decoration: InputDecoration(
-                            labelText: 'Port',
-                            hintText: '$defaultPort',
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  if (isWled) ...[
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: pixelsCtrl,
-                      keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(
-                        labelText: 'LED pixel count',
-                      ),
-                    ),
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('Enable DDP streaming'),
-                      value: streaming,
-                      onChanged: (v) => setState(() => streaming = v),
-                    ),
-                  ],
-                  const SizedBox(height: 8),
-                  TextField(
-                    controller: macCtrl,
-                    decoration: const InputDecoration(
-                      labelText: 'MAC address (optional)',
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  TextField(
-                    controller: haCtrl,
-                    decoration: const InputDecoration(
-                      labelText: 'HA entity ID (optional)',
-                      hintText: 'light.desk_strip',
-                    ),
-                  ),
-                  if (errorText != null) ...[
-                    const SizedBox(height: 12),
-                    Text(
-                      errorText!,
-                      style: const TextStyle(
-                        color: LumisTheme.errRed,
-                        fontSize: 12,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: save,
-              child: Text(isEditing ? 'Save' : 'Add'),
-            ),
-          ],
-        );
-      },
+    builder: (_) => _DeviceEditorDialog(
+      controller: controller,
+      existing: existing,
     ),
   );
+}
 
-  nameCtrl.dispose();
-  hostCtrl.dispose();
-  portCtrl.dispose();
-  pixelsCtrl.dispose();
-  macCtrl.dispose();
-  haCtrl.dispose();
-  newRoomCtrl.dispose();
+class _DeviceEditorDialog extends StatefulWidget {
+  const _DeviceEditorDialog({
+    required this.controller,
+    this.existing,
+  });
+
+  final RoomController controller;
+  final LightDevice? existing;
+
+  @override
+  State<_DeviceEditorDialog> createState() => _DeviceEditorDialogState();
+}
+
+class _DeviceEditorDialogState extends State<_DeviceEditorDialog> {
+  late final bool _isEditing = widget.existing != null;
+  late final TextEditingController _nameCtrl =
+      TextEditingController(text: widget.existing?.name ?? '');
+  late final TextEditingController _hostCtrl =
+      TextEditingController(text: widget.existing?.host ?? '');
+  late final TextEditingController _portCtrl =
+      TextEditingController(text: widget.existing?.port?.toString() ?? '');
+  late final TextEditingController _pixelsCtrl = TextEditingController(
+    text: (widget.existing?.capabilities.pixelCount ?? 60).toString(),
+  );
+  late final TextEditingController _macCtrl =
+      TextEditingController(text: widget.existing?.macAddress ?? '');
+  late final TextEditingController _haCtrl =
+      TextEditingController(text: widget.existing?.haEntityId ?? '');
+  late final TextEditingController _newRoomCtrl = TextEditingController();
+
+  late LightProtocol _protocol;
+  late String _roomId;
+  late bool _streaming;
+  late bool _supportsCct;
+  String? _errorText;
+
+  @override
+  void initState() {
+    super.initState();
+    final existing = widget.existing;
+    _protocol = existing?.protocol ?? LightProtocol.wled;
+    if (_protocol == LightProtocol.mock) _protocol = LightProtocol.wled;
+    final rooms = widget.controller.rooms;
+    _roomId = existing?.roomId ??
+        (widget.controller.selectedRoomId.isNotEmpty
+            ? widget.controller.selectedRoomId
+            : (rooms.isNotEmpty ? rooms.first.id : '__new__'));
+    _streaming =
+        existing?.streamingEnabled ?? (_protocol == LightProtocol.wled);
+    _supportsCct =
+        existing?.capabilities.supportsCct ?? (_protocol != LightProtocol.wled);
+  }
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    _hostCtrl.dispose();
+    _portCtrl.dispose();
+    _pixelsCtrl.dispose();
+    _macCtrl.dispose();
+    _haCtrl.dispose();
+    _newRoomCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final host = _hostCtrl.text.trim();
+    final name = _nameCtrl.text.trim();
+    if (host.isEmpty) {
+      setState(() => _errorText = 'IP address or hostname is required.');
+      return;
+    }
+    if (name.isEmpty) {
+      setState(() => _errorText = 'Device name is required.');
+      return;
+    }
+
+    var targetRoomId = _roomId;
+    if (targetRoomId == '__new__') {
+      final rName = _newRoomCtrl.text.trim();
+      final created = await widget.controller.addRoom(
+        rName.isEmpty ? 'General' : rName,
+      );
+      targetRoomId = created.id;
+    }
+
+    final parsedPort = int.tryParse(_portCtrl.text.trim());
+    final parsedPixels =
+        (int.tryParse(_pixelsCtrl.text.trim()) ?? 1).clamp(1, 5000);
+    final mac = _macCtrl.text.trim().isEmpty ? null : _macCtrl.text.trim();
+    final ha = _haCtrl.text.trim().isEmpty ? null : _haCtrl.text.trim();
+    final isWled = _protocol == LightProtocol.wled;
+    final existing = widget.existing;
+
+    final id = existing?.id ??
+        '${_protocol.name}_${host.replaceAll(RegExp(r'[^a-zA-Z0-9]'), '_')}';
+
+    final device = LightDevice(
+      id: id,
+      name: name,
+      roomId: targetRoomId,
+      protocol: _protocol,
+      host: host,
+      port: parsedPort,
+      macAddress: mac,
+      haEntityId: ha,
+      streamingEnabled: isWled ? _streaming : false,
+      reachability: existing?.reachability ?? ReachabilityStatus.unknown,
+      lastRttMs: existing?.lastRttMs,
+      lastSeenAt: existing?.lastSeenAt,
+      state: existing?.state ?? const LightState(),
+      capabilities: DeviceCapabilities(
+        supportsRgb: true,
+        supportsCct: _supportsCct,
+        supportsBrightness: true,
+        supportsEffects: isWled,
+        supportsDdp: isWled,
+        pixelCount: isWled ? parsedPixels : 1,
+      ),
+    );
+
+    if (_isEditing) {
+      await widget.controller.updateDevice(device);
+    } else {
+      await widget.controller.addDevice(device);
+    }
+    LumisHaptics.confirm();
+    if (mounted) Navigator.pop(context);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final rooms = widget.controller.rooms;
+    final isWled = _protocol == LightProtocol.wled;
+    final defaultPort = switch (_protocol) {
+      LightProtocol.wiz => 38899,
+      _ => 80,
+    };
+
+    return AlertDialog(
+      backgroundColor: LumisTheme.surface,
+      title: Text(_isEditing ? 'Edit Device' : 'Add Device'),
+      content: SizedBox(
+        width: 400,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TextField(
+                controller: _nameCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Name',
+                  hintText: 'e.g. Desk Strip',
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                'Protocol',
+                style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                      color: LumisTheme.textMuted,
+                    ),
+              ),
+              const SizedBox(height: 8),
+              SegmentedButton<LightProtocol>(
+                showSelectedIcon: false,
+                segments: const [
+                  ButtonSegment(
+                    value: LightProtocol.wled,
+                    label: Text('WLED'),
+                  ),
+                  ButtonSegment(
+                    value: LightProtocol.wiz,
+                    label: Text('WiZ'),
+                  ),
+                  ButtonSegment(
+                    value: LightProtocol.esphome,
+                    label: Text('ESPHome'),
+                  ),
+                ],
+                selected: {_protocol},
+                onSelectionChanged: (selection) {
+                  final v = selection.first;
+                  setState(() {
+                    _protocol = v;
+                    if (v == LightProtocol.wled) {
+                      _streaming = true;
+                      _supportsCct = false;
+                    } else {
+                      _streaming = false;
+                      _supportsCct = true;
+                    }
+                  });
+                },
+              ),
+              const SizedBox(height: 16),
+              DropdownMenu<String>(
+                initialSelection: _roomId,
+                expandedInsets: EdgeInsets.zero,
+                label: const Text('Room'),
+                dropdownMenuEntries: [
+                  for (final r in rooms)
+                    DropdownMenuEntry(value: r.id, label: r.name),
+                  const DropdownMenuEntry(
+                    value: '__new__',
+                    label: '+ New room…',
+                  ),
+                ],
+                onSelected: (v) {
+                  if (v != null) setState(() => _roomId = v);
+                },
+              ),
+              if (_roomId == '__new__') ...[
+                const SizedBox(height: 8),
+                TextField(
+                  controller: _newRoomCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'New room name',
+                    hintText: 'e.g. Studio',
+                  ),
+                ),
+              ],
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    flex: 3,
+                    child: TextField(
+                      controller: _hostCtrl,
+                      decoration: const InputDecoration(
+                        labelText: 'IP / Hostname',
+                        hintText: '192.168.1.41',
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: TextField(
+                      controller: _portCtrl,
+                      keyboardType: TextInputType.number,
+                      decoration: InputDecoration(
+                        labelText: 'Port',
+                        hintText: '$defaultPort',
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              if (isWled) ...[
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _pixelsCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'LED pixel count',
+                  ),
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Enable DDP streaming'),
+                  value: _streaming,
+                  onChanged: (v) => setState(() => _streaming = v),
+                ),
+              ],
+              const SizedBox(height: 8),
+              TextField(
+                controller: _macCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'MAC address (optional)',
+                ),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _haCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'HA entity ID (optional)',
+                  hintText: 'light.desk_strip',
+                ),
+              ),
+              if (_errorText != null) ...[
+                const SizedBox(height: 12),
+                Text(
+                  _errorText!,
+                  style: const TextStyle(
+                    color: LumisTheme.errRed,
+                    fontSize: 12,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: _save,
+          child: Text(_isEditing ? 'Save' : 'Add'),
+        ),
+      ],
+    );
+  }
 }
 
 /// Scans the local LAN for WiZ bulbs (UDP :38899) and WLED strips (HTTP `/json/info`).
@@ -340,7 +410,7 @@ Future<void> showScanLanDialog(
   await showDialog<void>(
     context: context,
     barrierDismissible: false,
-    builder: (ctx) => _ScanLanDialog(controller: controller),
+    builder: (_) => _ScanLanDialog(controller: controller),
   );
 }
 
@@ -432,7 +502,9 @@ class _ScanLanDialogState extends State<_ScanLanDialog> {
           children: [
             Text(
               _stage,
-              style: Theme.of(context).textTheme.bodySmall
+              style: Theme.of(context)
+                  .textTheme
+                  .bodySmall
                   ?.copyWith(color: LumisTheme.textMuted),
             ),
             const SizedBox(height: 8),
@@ -474,9 +546,15 @@ class _ScanLanDialogState extends State<_ScanLanDialog> {
       ),
       actions: [
         if (!_scanning)
-          TextButton(onPressed: _startScan, child: const Text('Rescan')),
+          TextButton(
+            onPressed: _startScan,
+            child: const Text('Rescan'),
+          ),
         if (remaining.length > 1)
-          TextButton(onPressed: _addAll, child: const Text('Add all')),
+          TextButton(
+            onPressed: _addAll,
+            child: const Text('Add all'),
+          ),
         FilledButton(
           onPressed: () {
             widget.controller.cancelScan();
@@ -530,7 +608,7 @@ Future<bool> confirmRemoveRoom(
   final detail = deviceCount == 0
       ? 'Delete room "${room.name}"?'
       : 'Delete room "${room.name}" and its $deviceCount assigned '
-            'device${deviceCount == 1 ? '' : 's'}?';
+          'device${deviceCount == 1 ? '' : 's'}?';
   final result = await showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
@@ -590,9 +668,8 @@ Future<void> showMoveDeviceDialog(
                         borderRadius: BorderRadius.circular(10),
                       ),
                       selected: room.id == device.roomId,
-                      selectedTileColor: LumisTheme.accent.withValues(
-                        alpha: 0.12,
-                      ),
+                      selectedTileColor:
+                          LumisTheme.accent.withValues(alpha: 0.12),
                       leading: Icon(
                         room.id == device.roomId
                             ? Icons.check_circle
@@ -639,38 +716,18 @@ Future<void> showMoveDeviceDialog(
   if (movedTo == null) return;
   if (movedTo == '__new__') {
     if (!context.mounted) return;
-    final textCtrl = TextEditingController();
     final newName = await showDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: LumisTheme.surface,
-        title: const Text('New Room'),
-        content: TextField(
-          controller: textCtrl,
-          autofocus: true,
-          decoration: const InputDecoration(
-            labelText: 'Room name',
-            hintText: 'e.g. Studio',
-          ),
-          onSubmitted: (v) => Navigator.pop(ctx, v.trim()),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, textCtrl.text.trim()),
-            child: const Text('Create & Move'),
-          ),
-        ],
+      builder: (_) => const _RoomEditorDialog(
+        title: 'New Room',
+        confirmLabel: 'Create & Move',
       ),
     );
-    textCtrl.dispose();
     if (newName == null || newName.isEmpty) return;
     final created = await controller.addRoom(newName);
     await controller.moveDeviceToRoom(device.id, created.id);
     controller.selectRoom(created.id);
+    LumisHaptics.confirm();
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Moved "${device.name}" to ${created.name}')),

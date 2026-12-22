@@ -431,6 +431,11 @@ class RoomController extends ChangeNotifier {
     if (driver == null) return;
 
     final result = await driver.applyCommand(device, command);
+    if (!result.ok) {
+      debugPrint(
+        '[Lumis] ${device.protocol.name} ${device.host} command failed: ${result.error}',
+      );
+    }
     _updateDevice(
       deviceId,
       (d) => d.copyWith(
