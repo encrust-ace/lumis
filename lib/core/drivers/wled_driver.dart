@@ -156,6 +156,72 @@ class WledDriver extends LightDriver {
     });
   }
 
+  /// Fetches the live effect name list from WLED `GET /json/effects`.
+  ///
+  /// The list index corresponds directly to WLED's segment `fx` ID.
+  Future<DriverResult<List<String>>> fetchEffects(
+    LightDevice device, {
+    Duration timeout = const Duration(milliseconds: 1500),
+  }) {
+    return _gate.run(device.id, () async {
+      final sw = Stopwatch()..start();
+      try {
+        final uri = Uri(
+          scheme: 'http',
+          host: device.host,
+          port: device.effectivePort,
+          path: '/json/effects',
+        );
+        final req = await _httpClient.getUrl(uri).timeout(timeout);
+        req.persistentConnection = false;
+        final res = await req.close().timeout(timeout);
+        final body = await res.transform(utf8.decoder).join().timeout(timeout);
+        sw.stop();
+
+        if (res.statusCode < 200 || res.statusCode >= 300) {
+          return DriverResult.failure(
+            'HTTP ${res.statusCode}',
+            reachability: ReachabilityStatus.offline,
+            rttMs: sw.elapsedMilliseconds,
+          );
+        }
+
+        final decoded = jsonDecode(body);
+        if (decoded is! List) {
+          return DriverResult.failure(
+            'Invalid /json/effects payload',
+            reachability: ReachabilityStatus.lanOnly,
+            rttMs: sw.elapsedMilliseconds,
+          );
+        }
+        final names = decoded.map((e) => e.toString()).toList(growable: false);
+        return DriverResult.success(
+          names,
+          rttMs: sw.elapsedMilliseconds,
+          reachability: ReachabilityStatus.lanOnly,
+        );
+      } on TimeoutException {
+        return DriverResult.failure(
+          'WLED effects timeout',
+          reachability: ReachabilityStatus.timeout,
+          rttMs: sw.elapsedMilliseconds,
+        );
+      } on SocketException catch (e) {
+        return DriverResult.failure(
+          e.message,
+          reachability: ReachabilityStatus.offline,
+          rttMs: sw.elapsedMilliseconds,
+        );
+      } catch (e) {
+        return DriverResult.failure(
+          e.toString(),
+          reachability: ReachabilityStatus.offline,
+          rttMs: sw.elapsedMilliseconds,
+        );
+      }
+    });
+  }
+
   /// Sends a packed RGB frame to the WLED device over UDP/DDP port 4048.
   /// Returns the number of UDP datagrams dispatched.
   Future<int> sendDdpFrame(LightDevice device, Uint8List rgbBytes) async {

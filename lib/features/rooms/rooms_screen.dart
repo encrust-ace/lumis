@@ -703,9 +703,107 @@ class _DeviceTile extends StatelessWidget {
                 ),
               ),
             ],
+            if (device.protocol == LightProtocol.wled ||
+                device.protocol == LightProtocol.wiz) ...[
+              const SizedBox(height: 10),
+              Padding(
+                padding: const EdgeInsets.only(left: 28, right: 6),
+                child: _DeviceEffectRow(
+                  device: device,
+                  controller: controller,
+                ),
+              ),
+            ],
           ],
         ),
       ),
+    );
+  }
+}
+
+class _DeviceEffectRow extends StatelessWidget {
+  const _DeviceEffectRow({
+    required this.device,
+    required this.controller,
+  });
+
+  final LightDevice device;
+  final RoomController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final isWiz = device.protocol == LightProtocol.wiz;
+    final effects = controller.effectsForDevice(device);
+    final loading = controller.isLoadingEffects(device.id);
+    final selectedId = isWiz ? device.state.presetId : device.state.effectId;
+
+    if (!isWiz && effects.isEmpty) {
+      return Align(
+        alignment: Alignment.centerLeft,
+        child: OutlinedButton.icon(
+          onPressed: loading
+              ? null
+              : () {
+                  LumisHaptics.tick();
+                  controller.fetchEffectsForDevice(device);
+                },
+          icon: loading
+              ? const SizedBox(
+                  width: 14,
+                  height: 14,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(Icons.auto_awesome_outlined, size: 16),
+          label: Text(loading ? 'Loading effects…' : 'Load WLED effects'),
+        ),
+      );
+    }
+
+    return Row(
+      children: [
+        Expanded(
+          child: DropdownMenu<int>(
+            initialSelection:
+                (selectedId != null && effects.containsKey(selectedId))
+                    ? selectedId
+                    : null,
+            expandedInsets: EdgeInsets.zero,
+            menuHeight: 280,
+            label: Text(isWiz ? 'WiZ Scene' : 'WLED Effect'),
+            dropdownMenuEntries: [
+              for (final entry in effects.entries)
+                DropdownMenuEntry<int>(
+                  value: entry.key,
+                  label: entry.value,
+                ),
+            ],
+            onSelected: (id) {
+              if (id == null) return;
+              LumisHaptics.tick();
+              controller.setDeviceEffect(device, id);
+            },
+          ),
+        ),
+        if (!isWiz) ...[
+          const SizedBox(width: 6),
+          IconButton(
+            tooltip: 'Refresh effects from WLED',
+            onPressed: loading
+                ? null
+                : () {
+                    LumisHaptics.tick();
+                    controller.fetchEffectsForDevice(device);
+                  },
+            icon: loading
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.refresh, size: 18),
+          ),
+        ],
+      ],
     );
   }
 }

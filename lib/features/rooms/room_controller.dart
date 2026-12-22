@@ -50,6 +50,8 @@ class RoomController extends ChangeNotifier {
   GainMode _gainMode = GainMode.auto;
   double _manualGain = 1.0;
   double _noiseGate = 0.05;
+  final Map<String, Map<int, String>> _deviceEffects = {};
+  final Set<String> _loadingEffects = {};
 
   List<RoomRecord> get rooms => _rooms;
   List<LightDevice> get devices => _devices;
@@ -316,6 +318,68 @@ class RoomController extends ChangeNotifier {
 
   Future<void> setColor(String deviceId, RgbColor color) =>
       _dispatch(deviceId, LightCommand(power: true, color: color));
+
+  /// Returns available hardware effects/scenes for [device].
+  ///
+  /// - **WiZ:** Instant static catalog (`WizDriver.builtInScenes`).
+  /// - **WLED:** Cached list fetched live from `GET /json/effects`.
+  Map<int, String> effectsForDevice(LightDevice device) {
+    if (device.protocol == LightProtocol.wiz) {
+      return WizDriver.builtInScenes;
+    }
+    return _deviceEffects[device.id] ?? const {};
+  }
+
+  bool isLoadingEffects(String deviceId) => _loadingEffects.contains(deviceId);
+
+  Future<void> fetchEffectsForDevice(LightDevice device) async {
+    if (device.protocol != LightProtocol.wled) return;
+    if (_loadingEffects.contains(device.id)) return;
+    final driver = _drivers[LightProtocol.wled];
+    if (driver is! WledDriver) return;
+
+    _loadingEffects.add(device.id);
+    notifyListeners();
+    try {
+      final res = await driver.fetchEffects(device);
+      if (res.ok && res.value != null) {
+        final map = <int, String>{};
+        for (var i = 0; i < res.value!.length; i++) {
+          map[i] = res.value![i];
+        }
+        _deviceEffects[device.id] = map;
+        _updateDevice(
+          device.id,
+          (d) => d.copyWith(
+            reachability: res.reachability,
+            lastRttMs: res.rttMs ?? d.lastRttMs,
+            lastSeenAt: DateTime.now(),
+          ),
+        );
+      } else {
+        debugPrint(
+          '[Lumis] WLED ${device.host} /json/effects failed: ${res.error}',
+        );
+      }
+    } finally {
+      _loadingEffects.remove(device.id);
+      notifyListeners();
+    }
+  }
+
+  /// Applies a built-in WLED effect (`fx` ID) or WiZ scene (`sceneId`).
+  Future<void> setDeviceEffect(LightDevice device, int effectOrSceneId) {
+    if (device.protocol == LightProtocol.wiz) {
+      return _dispatch(
+        device.id,
+        LightCommand(power: true, presetId: effectOrSceneId),
+      );
+    }
+    return _dispatch(
+      device.id,
+      LightCommand(power: true, effectId: effectOrSceneId),
+    );
+  }
 
   Future<void> applyScene(ScenePreset scene) async {
     final roomDevices = devicesForRoom(scene.roomId);
