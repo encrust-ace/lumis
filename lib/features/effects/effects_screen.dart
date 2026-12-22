@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme.dart';
 import '../../core/engine/engine_protocol.dart';
+import '../../core/engine/gradients.dart';
 import '../../core/haptics/lumis_haptics.dart';
 import '../../core/models/color.dart';
 import '../../core/models/device.dart';
@@ -44,11 +45,12 @@ class EffectsScreen extends StatelessWidget {
       valueListenable: controller.engine.telemetry,
       builder: (context, telemetry, _) {
         final sendingLive = telemetry.running && activeTargets.isNotEmpty;
+        final activeMode = controller.activeEffect;
 
         return ListView(
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
           children: [
-            // 1. Live preview + crystal-clear target status
+            // 1. Live preview + target status
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(16),
@@ -135,7 +137,228 @@ class EffectsScreen extends StatelessWidget {
             ),
             const SizedBox(height: 16),
 
-            // 2. Audio source & Auto Gain (AGC) / Manual Boost / Noise Gate
+            // 2. Effect mode + LedFx multi-stop gradients + tuning knobs
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'EFFECT',
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: LumisTheme.textMuted,
+                        letterSpacing: 1.2,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final mode in EffectMode.values)
+                          ChoiceChip(
+                            label: Text(mode.label),
+                            selected: activeMode == mode,
+                            onSelected: (_) {
+                              LumisHaptics.tick();
+                              controller.setEffectMode(mode);
+                            },
+                            showCheckmark: false,
+                            side: const BorderSide(color: LumisTheme.border),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      activeMode.description,
+                      style: const TextStyle(
+                        color: LumisTheme.textMuted,
+                        fontSize: 12,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+
+                    // Gradient picker (for gradient-driven effects)
+                    if (activeMode == EffectMode.wavelength ||
+                        activeMode == EffectMode.power ||
+                        activeMode == EffectMode.bars ||
+                        activeMode == EffectMode.beatPulse ||
+                        activeMode == EffectMode.fade) ...[
+                      Text(
+                        'GRADIENT',
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          color: LumisTheme.textMuted,
+                          letterSpacing: 1.2,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      SizedBox(
+                        height: 54,
+                        child: ListView.separated(
+                          scrollDirection: Axis.horizontal,
+                          itemCount: LedFxGradients.all.length,
+                          separatorBuilder: (_, _) => const SizedBox(width: 8),
+                          itemBuilder: (_, i) {
+                            final g = LedFxGradients.all[i];
+                            final selected = controller.gradientId == g.id;
+                            return InkWell(
+                              borderRadius: BorderRadius.circular(10),
+                              onTap: () {
+                                LumisHaptics.tick();
+                                controller.setGradientId(g.id);
+                              },
+                              child: AnimatedContainer(
+                                duration: const Duration(milliseconds: 140),
+                                width: 88,
+                                padding: const EdgeInsets.all(4),
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(10),
+                                  color: LumisTheme.surfaceHigh,
+                                  border: Border.all(
+                                    color: selected
+                                        ? Colors.white
+                                        : LumisTheme.border,
+                                    width: selected ? 2 : 1,
+                                  ),
+                                ),
+                                child: Column(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Expanded(
+                                      child: DecoratedBox(
+                                        decoration: BoxDecoration(
+                                          borderRadius:
+                                              BorderRadius.circular(6),
+                                          gradient: LinearGradient(
+                                            colors: [
+                                              for (final s in g.stops)
+                                                Color.fromARGB(
+                                                  255,
+                                                  s.r,
+                                                  s.g,
+                                                  s.b,
+                                                ),
+                                            ],
+                                          ),
+                                        ),
+                                        child: const SizedBox.expand(),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 3),
+                                    Text(
+                                      g.name,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(fontSize: 10),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                    ],
+
+                    // Solid color swatches (for Single Color)
+                    if (activeMode == EffectMode.solid) ...[
+                      Row(
+                        children: [
+                          Text(
+                            'Color',
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(color: LumisTheme.textMuted),
+                          ),
+                          const Spacer(),
+                          for (final c in _effectColors) ...[
+                            InkWell(
+                              onTap: () {
+                                LumisHaptics.tick();
+                                controller.setEffectColor(c);
+                              },
+                              borderRadius: BorderRadius.circular(12),
+                              child: Container(
+                                width: 22,
+                                height: 22,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: Color.fromARGB(255, c.r, c.g, c.b),
+                                  border: Border.all(
+                                    color: controller.effectColor == c
+                                        ? Colors.white
+                                        : Colors.transparent,
+                                    width: 2,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                          ],
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+
+                    // LedFx signature tuning sliders
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Mirror symmetry'),
+                      subtitle: const Text(
+                        'Center-out symmetrical effect across the strip',
+                      ),
+                      value: controller.mirror,
+                      onChanged: (v) {
+                        LumisHaptics.toggle();
+                        controller.setMirror(v);
+                      },
+                    ),
+                    _LabeledSlider(
+                      label: 'Blur',
+                      valueText: controller.blur.toStringAsFixed(1),
+                      value: controller.blur,
+                      min: 0.0,
+                      max: 3.0,
+                      onChanged: controller.setBlur,
+                    ),
+                    _LabeledSlider(
+                      label: 'Trail',
+                      valueText: '${(controller.decay * 100).round()}%',
+                      value: controller.decay,
+                      min: 0.1,
+                      max: 0.96,
+                      onChanged: controller.setDecay,
+                    ),
+                    _LabeledSlider(
+                      label: 'Speed',
+                      valueText: '${controller.speed.toStringAsFixed(1)}×',
+                      value: controller.speed,
+                      min: 0.2,
+                      max: 3.0,
+                      onChanged: controller.setSpeed,
+                    ),
+                    _LabeledSlider(
+                      label: 'Target FPS',
+                      valueText: '${controller.targetFps} FPS',
+                      value: controller.targetFps.toDouble(),
+                      min: 20,
+                      max: 60,
+                      divisions: 8,
+                      onChanged: (v) {
+                        final fps = v.round();
+                        LumisHaptics.fpsDetent(fps);
+                        controller.setTargetFps(fps);
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+
+            // 3. Audio source & Auto Gain (AGC) / Manual Boost / Noise Gate
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(16),
@@ -278,175 +501,23 @@ class EffectsScreen extends StatelessWidget {
                       ),
                     ),
                     if (controller.gainMode == GainMode.manual) ...[
-                      const SizedBox(height: 10),
-                      Row(
-                        children: [
-                          const SizedBox(
-                            width: 84,
-                            child: Text(
-                              'Boost',
-                              style: TextStyle(
-                                color: LumisTheme.textMuted,
-                                fontSize: 13,
-                              ),
-                            ),
-                          ),
-                          Expanded(
-                            child: Slider(
-                              value: controller.manualGain,
-                              min: 0.2,
-                              max: 4.0,
-                              onChanged: controller.setManualGain,
-                            ),
-                          ),
-                          SizedBox(
-                            width: 44,
-                            child: Text(
-                              '${controller.manualGain.toStringAsFixed(1)}×',
-                              textAlign: TextAlign.right,
-                              style: Theme.of(context).textTheme.labelSmall,
-                            ),
-                          ),
-                        ],
+                      const SizedBox(height: 6),
+                      _LabeledSlider(
+                        label: 'Boost',
+                        valueText: '${controller.manualGain.toStringAsFixed(1)}×',
+                        value: controller.manualGain,
+                        min: 0.2,
+                        max: 4.0,
+                        onChanged: controller.setManualGain,
                       ),
                     ],
-                    const SizedBox(height: 6),
-                    Row(
-                      children: [
-                        const SizedBox(
-                          width: 84,
-                          child: Text(
-                            'Noise gate',
-                            style: TextStyle(
-                              color: LumisTheme.textMuted,
-                              fontSize: 13,
-                            ),
-                          ),
-                        ),
-                        Expanded(
-                          child: Slider(
-                            value: controller.noiseGate,
-                            min: 0.0,
-                            max: 0.35,
-                            onChanged: controller.setNoiseGate,
-                          ),
-                        ),
-                        SizedBox(
-                          width: 44,
-                          child: Text(
-                            '${(controller.noiseGate * 100).round()}%',
-                            textAlign: TextAlign.right,
-                            style: Theme.of(context).textTheme.labelSmall,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
-
-            // 3. Effect mode, color, FPS & live UDP toggle
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'EFFECT & PACING',
-                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        color: LumisTheme.textMuted,
-                        letterSpacing: 1.2,
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        for (final mode in EffectMode.values)
-                          ChoiceChip(
-                            label: Text(mode.label),
-                            selected: controller.activeEffect == mode,
-                            onSelected: (_) {
-                              LumisHaptics.tick();
-                              controller.setEffectMode(mode);
-                            },
-                            showCheckmark: false,
-                            side: const BorderSide(color: LumisTheme.border),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-                    Row(
-                      children: [
-                        Text(
-                          'Primary Color',
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(color: LumisTheme.textMuted),
-                        ),
-                        const Spacer(),
-                        for (final c in _effectColors) ...[
-                          InkWell(
-                            onTap: () {
-                              LumisHaptics.tick();
-                              controller.setEffectColor(c);
-                            },
-                            borderRadius: BorderRadius.circular(12),
-                            child: Container(
-                              width: 22,
-                              height: 22,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: Color.fromARGB(255, c.r, c.g, c.b),
-                                border: Border.all(
-                                  color: controller.effectColor == c
-                                      ? Colors.white
-                                      : Colors.transparent,
-                                  width: 2,
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                        ],
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        SizedBox(
-                          width: 90,
-                          child: Text(
-                            'Target FPS',
-                            style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(color: LumisTheme.textMuted),
-                          ),
-                        ),
-                        Expanded(
-                          child: Slider(
-                            value: controller.targetFps.toDouble(),
-                            min: 20,
-                            max: 60,
-                            divisions: 8,
-                            onChanged: (v) {
-                              final fps = v.round();
-                              LumisHaptics.fpsDetent(fps);
-                              controller.setTargetFps(fps);
-                            },
-                          ),
-                        ),
-                        SizedBox(
-                          width: 48,
-                          child: Text(
-                            '${controller.targetFps} FPS',
-                            textAlign: TextAlign.right,
-                            style: Theme.of(context).textTheme.labelSmall,
-                          ),
-                        ),
-                      ],
+                    _LabeledSlider(
+                      label: 'Noise gate',
+                      valueText: '${(controller.noiseGate * 100).round()}%',
+                      value: controller.noiseGate,
+                      min: 0.0,
+                      max: 0.35,
+                      onChanged: controller.setNoiseGate,
                     ),
                   ],
                 ),
@@ -455,16 +526,12 @@ class EffectsScreen extends StatelessWidget {
             const SizedBox(height: 16),
 
             // 4. Target devices receiving this effect
-            Row(
-              children: [
-                Text(
-                  'TARGET DEVICES (${activeTargets.length}/${allDdpDevices.length})',
-                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    color: LumisTheme.textMuted,
-                    letterSpacing: 1.2,
-                  ),
-                ),
-              ],
+            Text(
+              'TARGET DEVICES (${activeTargets.length}/${allDdpDevices.length})',
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                color: LumisTheme.textMuted,
+                letterSpacing: 1.2,
+              ),
             ),
             const SizedBox(height: 8),
             if (allDdpDevices.isEmpty)
@@ -492,6 +559,58 @@ class EffectsScreen extends StatelessWidget {
           ],
         );
       },
+    );
+  }
+}
+
+class _LabeledSlider extends StatelessWidget {
+  const _LabeledSlider({
+    required this.label,
+    required this.valueText,
+    required this.value,
+    required this.min,
+    required this.max,
+    required this.onChanged,
+    this.divisions,
+  });
+
+  final String label;
+  final String valueText;
+  final double value;
+  final double min;
+  final double max;
+  final int? divisions;
+  final ValueChanged<double> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        SizedBox(
+          width: 82,
+          child: Text(
+            label,
+            style: const TextStyle(color: LumisTheme.textMuted, fontSize: 13),
+          ),
+        ),
+        Expanded(
+          child: Slider(
+            value: value.clamp(min, max),
+            min: min,
+            max: max,
+            divisions: divisions,
+            onChanged: onChanged,
+          ),
+        ),
+        SizedBox(
+          width: 52,
+          child: Text(
+            valueText,
+            textAlign: TextAlign.right,
+            style: Theme.of(context).textTheme.labelSmall,
+          ),
+        ),
+      ],
     );
   }
 }
@@ -584,9 +703,9 @@ class _StripPreviewBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final pixels = rgb.length ~/ 3;
     return ClipRRect(
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: BorderRadius.circular(10),
       child: Container(
-        height: 28,
+        height: 36,
         color: LumisTheme.bg,
         child: Row(
           children: [

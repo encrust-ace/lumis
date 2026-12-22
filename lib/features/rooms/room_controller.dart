@@ -43,13 +43,18 @@ class RoomController extends ChangeNotifier {
   bool _loaded = false;
   bool _haReachable = false;
   int _targetFps = 45;
-  EffectMode _activeEffect = EffectMode.spectrum;
+  EffectMode _activeEffect = EffectMode.scroll;
   RgbColor _effectColor = const RgbColor(72, 180, 255);
   int _effectBrightness = 210;
   AudioInputMode _audioInputMode = AudioInputMode.liveMic;
   GainMode _gainMode = GainMode.auto;
   double _manualGain = 1.0;
   double _noiseGate = 0.05;
+  String _gradientId = 'blade';
+  bool _mirror = true;
+  double _blur = 1.6;
+  double _decay = 0.88;
+  double _speed = 1.0;
   final Map<String, Map<int, String>> _deviceEffects = {};
   final Set<String> _loadingEffects = {};
 
@@ -67,6 +72,11 @@ class RoomController extends ChangeNotifier {
   GainMode get gainMode => _gainMode;
   double get manualGain => _manualGain;
   double get noiseGate => _noiseGate;
+  String get gradientId => _gradientId;
+  bool get mirror => _mirror;
+  double get blur => _blur;
+  double get decay => _decay;
+  double get speed => _speed;
 
   LumisEngineController get engine => _engine;
 
@@ -131,6 +141,11 @@ class RoomController extends ChangeNotifier {
       gainMode: _gainMode,
       manualGain: _manualGain,
       noiseGate: _noiseGate,
+      gradientId: _gradientId,
+      mirror: _mirror,
+      blur: _blur,
+      decay: _decay,
+      speed: _speed,
     );
 
     // Best-effort HA probe; never blocks rooms or controls.
@@ -469,6 +484,36 @@ class RoomController extends ChangeNotifier {
   void setNoiseGate(double gate) {
     _noiseGate = gate.clamp(0.0, 0.35);
     _engine.configure(noiseGate: _noiseGate);
+    notifyListeners();
+  }
+
+  void setGradientId(String id) {
+    _gradientId = id;
+    _engine.configure(gradientId: id);
+    notifyListeners();
+  }
+
+  void setMirror(bool value) {
+    _mirror = value;
+    _engine.configure(mirror: value);
+    notifyListeners();
+  }
+
+  void setBlur(double value) {
+    _blur = value.clamp(0.0, 3.0);
+    _engine.configure(blur: _blur);
+    notifyListeners();
+  }
+
+  void setDecay(double value) {
+    _decay = value.clamp(0.1, 0.96);
+    _engine.configure(decay: _decay);
+    notifyListeners();
+  }
+
+  void setSpeed(double value) {
+    _speed = value.clamp(0.2, 3.0);
+    _engine.configure(speed: _speed);
     notifyListeners();
   }
 

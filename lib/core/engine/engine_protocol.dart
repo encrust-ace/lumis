@@ -129,6 +129,11 @@ final class ConfigureEngineCommand extends EngineCommand {
     this.gainMode,
     this.manualGain,
     this.noiseGate,
+    this.gradientId,
+    this.mirror,
+    this.blur,
+    this.decay,
+    this.speed,
   });
 
   final int? targetFps;
@@ -140,6 +145,11 @@ final class ConfigureEngineCommand extends EngineCommand {
   final GainMode? gainMode;
   final double? manualGain;
   final double? noiseGate;
+  final String? gradientId;
+  final bool? mirror;
+  final double? blur;
+  final double? decay;
+  final double? speed;
 }
 
 /// Pushes a live FFT/energy/beat frame captured by the platform audio bridge

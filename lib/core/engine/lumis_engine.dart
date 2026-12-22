@@ -44,7 +44,7 @@ class LumisEngineController {
 
   Future<void> init({
     int targetFps = 45,
-    EffectMode effectMode = EffectMode.spectrum,
+    EffectMode effectMode = EffectMode.scroll,
     RgbColor primaryColor = const RgbColor(72, 180, 255),
     int brightness = 210,
     List<StreamTarget> targets = const [],
@@ -179,6 +179,11 @@ class LumisEngineController {
     GainMode? gainMode,
     double? manualGain,
     double? noiseGate,
+    String? gradientId,
+    bool? mirror,
+    double? blur,
+    double? decay,
+    double? speed,
   }) {
     if (audioInputMode != null && audioInputMode != _inputMode) {
       _inputMode = audioInputMode;
@@ -204,6 +209,11 @@ class LumisEngineController {
         gainMode: gainMode,
         manualGain: manualGain,
         noiseGate: noiseGate,
+        gradientId: gradientId,
+        mirror: mirror,
+        blur: blur,
+        decay: decay,
+        speed: speed,
       ),
     );
   }

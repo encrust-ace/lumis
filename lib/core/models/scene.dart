@@ -1,12 +1,16 @@
 import 'color.dart';
 
-/// Audio-reactive / real-time effect modes rendered in the DSP Isolate.
+/// Real-time LedFx-grade audio-reactive effects rendered in the DSP Isolate.
 enum EffectMode {
-  off('Off', 'Static device state'),
-  solid('Solid Wash', 'Steady color wash across all pixels'),
-  spectrum('Spectrum', 'FFT band gradient mapped along the strip'),
-  energyPulse('Energy Pulse', 'Beat-triggered radial brightness pulse'),
-  vuMeter('VU Meter', 'Center-out audio energy bar');
+  scroll('Scroll', 'Bass/mid/high RGB pulses scrolling outward with blur'),
+  energy('Energy', 'Symmetrical RGB energy bars with smooth diffusion'),
+  wavelength('Wavelength', 'Perceptual mel spectrum mapped across gradient'),
+  power('Power', 'Beat-reactive energy bar with white transient sparks'),
+  bars('Bars', 'Equalizer spectrum bars with gradient coloring'),
+  beatPulse('Beat Pulse', 'Snap-attack radial beat flash with smooth decay'),
+  fade('Gradient Fade', 'Flowing multi-stop gradient reactive to energy'),
+  solid('Single Color', 'Steady or gently pulsing color wash'),
+  off('Off', 'Blackout all streaming targets');
 
   const EffectMode(this.label, this.description);
   final String label;

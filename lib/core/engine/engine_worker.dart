@@ -23,16 +23,18 @@ Future<void> engineWorkerMain(SendPort uiPort) async {
   uiPort.send(commandPort.sendPort);
 
   final audioSource = SyntheticAudioSource();
-  const renderer = EffectRenderer();
+  final previewRenderer = EffectRenderer();
+  final Map<String, EffectRenderer> targetRenderers = {};
   final framer = DdpFramer();
   final nativeDsp = NativeDspBridge.tryLoad();
 
   bool running = false;
   int targetFps = 45;
-  EffectMode activeEffect = EffectMode.spectrum;
+  EffectMode activeEffect = EffectMode.scroll;
   RgbColor primaryColor = const RgbColor(72, 180, 255);
   int brightness = 210;
   List<StreamTarget> targets = const [];
+  EffectParams effectParams = const EffectParams();
 
   AudioInputMode audioInputMode = AudioInputMode.liveMic;
   AudioMetrics latestExternalAudio = AudioMetrics.silent();
@@ -180,13 +182,14 @@ Future<void> engineWorkerMain(SendPort uiPort) async {
         }
         final audio = processGain(rawAudio);
 
-        renderer.render(
+        previewRenderer.render(
           mode: activeEffect,
           pixelCount: previewPixels,
           audio: audio,
           primaryColor: primaryColor,
           brightness: brightness,
           elapsedSeconds: elapsedSeconds,
+          params: effectParams,
           outputBuffer: previewBuffer,
         );
 
@@ -201,13 +204,18 @@ Future<void> engineWorkerMain(SendPort uiPort) async {
               : (targetBuffers[target.deviceId] =
                   Uint8List(target.pixelCount * 3));
 
-          renderer.render(
+          final targetRenderer = targetRenderers.putIfAbsent(
+            target.deviceId,
+            EffectRenderer.new,
+          );
+          targetRenderer.render(
             mode: activeEffect,
             pixelCount: target.pixelCount,
             audio: audio,
             primaryColor: primaryColor,
             brightness: brightness,
             elapsedSeconds: elapsedSeconds,
+            params: effectParams,
             outputBuffer: pixelBuf,
           );
 
@@ -274,6 +282,19 @@ Future<void> engineWorkerMain(SendPort uiPort) async {
       }
       if (message.noiseGate != null) {
         noiseGate = message.noiseGate!.clamp(0.0, 0.4);
+      }
+      if (message.gradientId != null ||
+          message.mirror != null ||
+          message.blur != null ||
+          message.decay != null ||
+          message.speed != null) {
+        effectParams = EffectParams(
+          gradientId: message.gradientId ?? effectParams.gradientId,
+          mirror: message.mirror ?? effectParams.mirror,
+          blur: message.blur ?? effectParams.blur,
+          decay: message.decay ?? effectParams.decay,
+          speed: message.speed ?? effectParams.speed,
+        );
       }
       if (running && fpsChanged) {
         startLoop();
