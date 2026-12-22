@@ -1,0 +1,12 @@
+[package]
+name = "lumis_dsp"
+version = "0.1.0"
+edition = "2021"
+description = "Optional native DSP, FFT, and DDP packetizer for Lumis (in.encrust.lumis)"
+
+[lib]
+name = "lumis_dsp"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# Intentionally dependency-free stub; add rustfft / pipewire / socket2 when wiring live audio.

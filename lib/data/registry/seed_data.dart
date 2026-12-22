@@ -1,0 +1,176 @@
+import '../../core/models/color.dart';
+import '../../core/models/device.dart';
+import '../../core/models/scene.dart';
+import 'device_registry.dart';
+
+/// Default offline inventory so rooms and controls render instantaneously on
+/// first launch with zero internet or Home Assistant dependency.
+RegistrySnapshot createSeedRegistry() {
+  final now = DateTime.now();
+  return RegistrySnapshot(
+    savedAt: now,
+    rooms: const [
+      RoomRecord(id: 'desk', name: 'Desk', sortOrder: 0),
+      RoomRecord(id: 'living', name: 'Living Room', sortOrder: 1),
+      RoomRecord(id: 'bedroom', name: 'Bedroom', sortOrder: 2),
+    ],
+    devices: [
+      LightDevice(
+        id: 'wled_desk_strip',
+        name: 'Desk Bias Strip',
+        roomId: 'desk',
+        protocol: LightProtocol.wled,
+        host: '192.168.1.41',
+        macAddress: 'AA:BB:CC:10:00:01',
+        mdnsName: 'wled-desk.local',
+        haEntityId: 'light.desk_bias_strip',
+        streamingEnabled: true,
+        reachability: ReachabilityStatus.lanOnly,
+        lastRttMs: 6,
+        lastSeenAt: now,
+        capabilities: const DeviceCapabilities(
+          supportsRgb: true,
+          supportsCct: false,
+          supportsEffects: true,
+          supportsDdp: true,
+          pixelCount: 120,
+        ),
+        state: LightState(
+          isOn: true,
+          brightness: 210,
+          color: const RgbColor(72, 180, 255),
+          updatedAt: now,
+        ),
+      ),
+      LightDevice(
+        id: 'wiz_desk_lamp',
+        name: 'Desk Key Lamp',
+        roomId: 'desk',
+        protocol: LightProtocol.wiz,
+        host: '192.168.1.52',
+        port: 38899,
+        macAddress: 'AA:BB:CC:20:00:02',
+        haEntityId: 'light.desk_key_lamp',
+        reachability: ReachabilityStatus.reachable,
+        lastRttMs: 24,
+        lastSeenAt: now,
+        capabilities: const DeviceCapabilities(
+          supportsRgb: true,
+          supportsCct: true,
+          pixelCount: 1,
+        ),
+        state: LightState(
+          isOn: true,
+          brightness: 175,
+          color: RgbColor.warmWhite,
+          colorTempKelvin: 3200,
+          updatedAt: now,
+        ),
+      ),
+      LightDevice(
+        id: 'wled_tv_backlight',
+        name: 'TV Backlight',
+        roomId: 'living',
+        protocol: LightProtocol.wled,
+        host: '192.168.1.42',
+        macAddress: 'AA:BB:CC:10:00:03',
+        mdnsName: 'wled-tv.local',
+        haEntityId: 'light.tv_backlight',
+        streamingEnabled: true,
+        reachability: ReachabilityStatus.lanOnly,
+        lastRttMs: 9,
+        lastSeenAt: now,
+        capabilities: const DeviceCapabilities(
+          supportsRgb: true,
+          supportsEffects: true,
+          supportsDdp: true,
+          pixelCount: 240,
+        ),
+        state: LightState(
+          isOn: true,
+          brightness: 190,
+          color: const RgbColor(255, 140, 82),
+          updatedAt: now,
+        ),
+      ),
+      LightDevice(
+        id: 'esphome_floor_uplight',
+        name: 'Corner Uplight',
+        roomId: 'living',
+        protocol: LightProtocol.esphome,
+        host: '192.168.1.63',
+        mdnsName: 'corner-uplight.local',
+        reachability: ReachabilityStatus.timeout,
+        lastRttMs: 800,
+        capabilities: const DeviceCapabilities(
+          supportsRgb: true,
+          supportsCct: true,
+          pixelCount: 1,
+        ),
+        state: const LightState(
+          isOn: false,
+          brightness: 140,
+          color: RgbColor.warmWhite,
+        ),
+      ),
+      LightDevice(
+        id: 'wiz_bedside_left',
+        name: 'Bedside Lamp',
+        roomId: 'bedroom',
+        protocol: LightProtocol.wiz,
+        host: '192.168.1.54',
+        port: 38899,
+        macAddress: 'AA:BB:CC:20:00:05',
+        reachability: ReachabilityStatus.reachable,
+        lastRttMs: 31,
+        lastSeenAt: now,
+        capabilities: const DeviceCapabilities(
+          supportsRgb: true,
+          supportsCct: true,
+          pixelCount: 1,
+        ),
+        state: LightState(
+          isOn: false,
+          brightness: 95,
+          color: const RgbColor(255, 168, 92),
+          colorTempKelvin: 2700,
+          updatedAt: now,
+        ),
+      ),
+    ],
+    scenes: const [
+      ScenePreset(
+        id: 'scene_focus',
+        name: 'Focus',
+        roomId: 'desk',
+        color: RgbColor(200, 224, 255),
+        brightness: 230,
+        colorTempKelvin: 4800,
+      ),
+      ScenePreset(
+        id: 'scene_synth',
+        name: 'Synth Pulse',
+        roomId: 'desk',
+        color: RgbColor(72, 180, 255),
+        brightness: 220,
+        effectMode: EffectMode.spectrum,
+      ),
+      ScenePreset(
+        id: 'scene_cinema',
+        name: 'Cinema',
+        roomId: 'living',
+        color: RgbColor(255, 130, 64),
+        brightness: 90,
+        colorTempKelvin: 2500,
+      ),
+      ScenePreset(
+        id: 'scene_night',
+        name: 'Night',
+        roomId: 'bedroom',
+        color: RgbColor(255, 146, 72),
+        brightness: 45,
+        colorTempKelvin: 2200,
+      ),
+    ],
+  );
+}

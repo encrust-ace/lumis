@@ -1,0 +1,221 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:isolate';
+import 'dart:math' as math;
+import 'dart:typed_data';
+
+import '../drivers/ddp_packet.dart';
+import '../models/color.dart';
+import '../models/scene.dart';
+import 'audio_source.dart';
+import 'effects.dart';
+import 'engine_protocol.dart';
+import 'native_dsp.dart';
+
+/// Top-level entry point for the dedicated DSP & UDP/DDP streaming Isolate.
+///
+/// Guarantees strict isolation: all frame pacing, audio sampling, effect math,
+/// DDP packet fragmentation, and `RawDatagramSocket` sends stay off the UI thread.
+Future<void> engineWorkerMain(SendPort uiPort) async {
+  final commandPort = ReceivePort();
+  uiPort.send(commandPort.sendPort);
+
+  final audioSource = SyntheticAudioSource();
+  const renderer = EffectRenderer();
+  final framer = DdpFramer();
+  final nativeDsp = NativeDspBridge.tryLoad();
+
+  bool running = false;
+  bool liveUdpEnabled = false;
+  int targetFps = 45;
+  EffectMode activeEffect = EffectMode.spectrum;
+  RgbColor primaryColor = const RgbColor(72, 180, 255);
+  int brightness = 210;
+  List<StreamTarget> targets = const [];
+
+  RawDatagramSocket? udpSocket;
+  Timer? tickTimer;
+  final stopwatch = Stopwatch();
+  int windowFrames = 0;
+  int windowPackets = 0;
+  int droppedFrames = 0;
+  int totalPacketsSent = 0;
+  int lastReportUs = 0;
+  int lastTickUs = 0;
+  bool tickBusy = false;
+
+  const previewPixels = 48;
+  final previewBuffer = Uint8List(previewPixels * 3);
+  final Map<String, Uint8List> targetBuffers = {};
+
+  Future<void> ensureSocket() async {
+    if (!liveUdpEnabled || udpSocket != null) return;
+    try {
+      udpSocket = await RawDatagramSocket.bind(InternetAddress.anyIPv4, 0);
+    } catch (_) {
+      udpSocket = null;
+    }
+  }
+
+  void closeSocket() {
+    udpSocket?.close();
+    udpSocket = null;
+  }
+
+  void sendTelemetry(double energy, double beat, int nowUs) {
+    final elapsedUs = math.max(1, nowUs - lastReportUs);
+    final actualFps = (windowFrames * 1e6) / elapsedUs;
+    final pps = (windowPackets * 1e6) / elapsedUs;
+
+    uiPort.send(
+      EngineTelemetry(
+        running: running,
+        targetFps: targetFps,
+        actualFps: running ? actualFps : 0,
+        packetsPerSecond: running ? pps : 0,
+        droppedFrames: droppedFrames,
+        totalPacketsSent: totalPacketsSent,
+        energy: energy,
+        beat: beat,
+        activeEffect: activeEffect,
+        previewRgb: Uint8List.fromList(previewBuffer),
+        nativeDspLoaded: nativeDsp.isLoaded,
+      ),
+    );
+
+    windowFrames = 0;
+    windowPackets = 0;
+    lastReportUs = nowUs;
+  }
+
+  void stopLoop() {
+    running = false;
+    tickTimer?.cancel();
+    tickTimer = null;
+    sendTelemetry(0, 0, stopwatch.elapsedMicroseconds);
+  }
+
+  void startLoop() {
+    tickTimer?.cancel();
+    running = true;
+    if (!stopwatch.isRunning) stopwatch.start();
+    lastReportUs = stopwatch.elapsedMicroseconds;
+    lastTickUs = lastReportUs;
+    windowFrames = 0;
+    windowPackets = 0;
+
+    final intervalUs = (1e6 / targetFps.clamp(10, 120)).round();
+    tickTimer = Timer.periodic(Duration(microseconds: intervalUs), (_) {
+      if (!running || tickBusy) {
+        if (tickBusy) droppedFrames++;
+        return;
+      }
+      tickBusy = true;
+      try {
+        final nowUs = stopwatch.elapsedMicroseconds;
+        final deltaUs = nowUs - lastTickUs;
+        if (deltaUs > intervalUs * 2 && windowFrames > 0) {
+          droppedFrames++;
+        }
+        lastTickUs = nowUs;
+
+        final elapsedSeconds = nowUs / 1e6;
+        final audio = audioSource.sample(elapsedSeconds);
+
+        renderer.render(
+          mode: activeEffect,
+          pixelCount: previewPixels,
+          audio: audio,
+          primaryColor: primaryColor,
+          brightness: brightness,
+          elapsedSeconds: elapsedSeconds,
+          outputBuffer: previewBuffer,
+        );
+
+        var framePackets = 0;
+        for (final target in targets) {
+          final buf = targetBuffers.putIfAbsent(
+            target.deviceId,
+            () => Uint8List(target.pixelCount * 3),
+          );
+          final pixelBuf = buf.length == target.pixelCount * 3
+              ? buf
+              : (targetBuffers[target.deviceId] =
+                  Uint8List(target.pixelCount * 3));
+
+          renderer.render(
+            mode: activeEffect,
+            pixelCount: target.pixelCount,
+            audio: audio,
+            primaryColor: primaryColor,
+            brightness: brightness,
+            elapsedSeconds: elapsedSeconds,
+            outputBuffer: pixelBuf,
+          );
+
+          final packets = framer.frameRgb(pixelBuf);
+          if (liveUdpEnabled && udpSocket != null) {
+            final addr = InternetAddress.tryParse(target.host);
+            if (addr != null) {
+              for (final pkt in packets) {
+                udpSocket!.send(pkt.encode(), addr, target.port);
+              }
+            }
+          }
+          framePackets += packets.length;
+        }
+
+        windowFrames++;
+        windowPackets += framePackets;
+        totalPacketsSent += framePackets;
+
+        // Throttle telemetry to ~12 Hz to keep the UI isolate relaxed.
+        if (nowUs - lastReportUs >= 85000) {
+          sendTelemetry(audio.energy, audio.beat, nowUs);
+        }
+      } finally {
+        tickBusy = false;
+      }
+    });
+  }
+
+  await for (final message in commandPort) {
+    if (message is StartEngineCommand) {
+      await ensureSocket();
+      startLoop();
+    } else if (message is StopEngineCommand) {
+      stopLoop();
+    } else if (message is ConfigureEngineCommand) {
+      final fpsChanged =
+          message.targetFps != null && message.targetFps != targetFps;
+      if (message.targetFps != null) {
+        targetFps = message.targetFps!.clamp(10, 120);
+      }
+      if (message.effectMode != null) activeEffect = message.effectMode!;
+      if (message.primaryColor != null) primaryColor = message.primaryColor!;
+      if (message.brightness != null) {
+        brightness = message.brightness!.clamp(0, 255);
+      }
+      if (message.targets != null) {
+        targets = message.targets!;
+      }
+      if (message.liveUdpEnabled != null) {
+        liveUdpEnabled = message.liveUdpEnabled!;
+        if (liveUdpEnabled) {
+          await ensureSocket();
+        } else {
+          closeSocket();
+        }
+      }
+      if (running && fpsChanged) {
+        startLoop();
+      }
+    } else if (message is ShutdownEngineCommand) {
+      stopLoop();
+      closeSocket();
+      audioSource.dispose();
+      commandPort.close();
+      break;
+    }
+  }
+}
