@@ -35,6 +35,10 @@ Future<void> engineWorkerMain(SendPort uiPort) async {
   int brightness = 210;
   List<StreamTarget> targets = const [];
 
+  AudioInputMode audioInputMode = AudioInputMode.liveMic;
+  AudioMetrics latestExternalAudio = AudioMetrics.silent();
+  int lastExternalAudioUs = 0;
+
   GainMode gainMode = GainMode.auto;
   double manualGain = 1.0;
   double noiseGate = 0.05;
@@ -105,6 +109,9 @@ Future<void> engineWorkerMain(SendPort uiPort) async {
     final elapsedUs = math.max(1, nowUs - lastReportUs);
     final actualFps = (windowFrames * 1e6) / elapsedUs;
     final pps = (windowPackets * 1e6) / elapsedUs;
+    final sourceLabel = audioInputMode == AudioInputMode.liveMic
+        ? (Platform.isAndroid ? 'Live Microphone (FFT)' : 'Live Input (no capture yet)')
+        : audioSource.name;
 
     uiPort.send(
       EngineTelemetry(
@@ -119,7 +126,8 @@ Future<void> engineWorkerMain(SendPort uiPort) async {
         activeEffect: activeEffect,
         previewRgb: Uint8List.fromList(previewBuffer),
         nativeDspLoaded: nativeDsp.isLoaded,
-        audioSourceName: audioSource.name,
+        audioSourceName: sourceLabel,
+        audioInputMode: audioInputMode,
         gainMode: gainMode,
         appliedGain: appliedGain,
         targetCount: targets.length,
@@ -164,7 +172,14 @@ Future<void> engineWorkerMain(SendPort uiPort) async {
         lastTickUs = nowUs;
 
         final elapsedSeconds = nowUs / 1e6;
-        final rawAudio = audioSource.sample(elapsedSeconds);
+        final AudioMetrics rawAudio;
+        if (audioInputMode == AudioInputMode.liveMic) {
+          // Never fake audio with the test wave while Live Mic is selected.
+          final stale = (nowUs - lastExternalAudioUs) > 400000;
+          rawAudio = stale ? AudioMetrics.silent() : latestExternalAudio;
+        } else {
+          rawAudio = audioSource.sample(elapsedSeconds);
+        }
         final audio = processGain(rawAudio);
 
         renderer.render(
@@ -225,7 +240,15 @@ Future<void> engineWorkerMain(SendPort uiPort) async {
   }
 
   await for (final message in commandPort) {
-    if (message is StartEngineCommand) {
+    if (message is ExternalAudioFrameCommand) {
+      latestExternalAudio = AudioMetrics(
+        bands: message.bands,
+        energy: message.energy,
+        beat: message.beat,
+        timestampUs: stopwatch.elapsedMicroseconds,
+      );
+      lastExternalAudioUs = stopwatch.elapsedMicroseconds;
+    } else if (message is StartEngineCommand) {
       await ensureSocket();
       startLoop();
     } else if (message is StopEngineCommand) {
@@ -243,6 +266,9 @@ Future<void> engineWorkerMain(SendPort uiPort) async {
       }
       if (message.targets != null) {
         targets = message.targets!;
+      }
+      if (message.audioInputMode != null) {
+        audioInputMode = message.audioInputMode!;
       }
       if (message.gainMode != null) gainMode = message.gainMode!;
       if (message.manualGain != null) {

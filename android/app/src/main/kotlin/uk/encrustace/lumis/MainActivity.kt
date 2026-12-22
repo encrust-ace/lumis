@@ -1,21 +1,272 @@
 package uk.encrustace.lumis
 
+import android.Manifest
+import android.annotation.SuppressLint
+import android.content.pm.PackageManager
+import android.media.AudioFormat
+import android.media.AudioRecord
+import android.media.MediaRecorder
+import android.os.Handler
+import android.os.Looper
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
+import kotlin.concurrent.thread
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.math.sqrt
 
 class MainActivity : FlutterActivity() {
     private val storageChannel = "uk.encrustace.lumis/storage"
+    private val audioMethodChannel = "uk.encrustace.lumis/audio"
+    private val audioEventChannel = "uk.encrustace.lumis/audio_stream"
+    private val reqRecordAudio = 4102
+
+    private var pendingPermissionResult: MethodChannel.Result? = null
+    private var eventSink: EventChannel.EventSink? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    @Volatile
+    private var capturing = false
+    private var audioThread: Thread? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, storageChannel)
-            .setMethodCallHandler { call, result ->
-                if (call.method == "getFilesDir") {
-                    result.success(filesDir.absolutePath)
-                } else {
-                    result.notImplemented()
-                }
+
+        val messenger = flutterEngine.dartExecutor.binaryMessenger
+
+        MethodChannel(messenger, storageChannel).setMethodCallHandler { call, result ->
+            if (call.method == "getFilesDir") {
+                result.success(filesDir.absolutePath)
+            } else {
+                result.notImplemented()
             }
+        }
+
+        MethodChannel(messenger, audioMethodChannel).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "hasMicPermission" -> result.success(hasMicPermission())
+                "requestMicPermission" -> {
+                    if (hasMicPermission()) {
+                        result.success(true)
+                    } else if (pendingPermissionResult != null) {
+                        result.success(false)
+                    } else {
+                        pendingPermissionResult = result
+                        ActivityCompat.requestPermissions(
+                            this,
+                            arrayOf(Manifest.permission.RECORD_AUDIO),
+                            reqRecordAudio,
+                        )
+                    }
+                }
+                "startMicCapture" -> {
+                    if (!hasMicPermission()) {
+                        result.error("NO_PERMISSION", "RECORD_AUDIO not granted", null)
+                    } else {
+                        startMicCapture()
+                        result.success(true)
+                    }
+                }
+                "stopMicCapture" -> {
+                    stopMicCapture()
+                    result.success(true)
+                }
+                else -> result.notImplemented()
+            }
+        }
+
+        EventChannel(messenger, audioEventChannel).setStreamHandler(
+            object : EventChannel.StreamHandler {
+                override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
+                    eventSink = events
+                }
+
+                override fun onCancel(arguments: Any?) {
+                    eventSink = null
+                    stopMicCapture()
+                }
+            },
+        )
+    }
+
+    private fun hasMicPermission(): Boolean =
+        ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) ==
+            PackageManager.PERMISSION_GRANTED
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == reqRecordAudio) {
+            val granted = grantResults.isNotEmpty() &&
+                grantResults[0] == PackageManager.PERMISSION_GRANTED
+            pendingPermissionResult?.success(granted)
+            pendingPermissionResult = null
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun startMicCapture() {
+        if (capturing) return
+        capturing = true
+
+        audioThread = thread(name = "lumis-mic-capture") {
+            val sampleRate = 16000
+            val fftSize = 256
+            val bandCount = 16
+            val minBuf = AudioRecord.getMinBufferSize(
+                sampleRate,
+                AudioFormat.CHANNEL_IN_MONO,
+                AudioFormat.ENCODING_PCM_16BIT,
+            )
+            val bufSize = maxOf(minBuf, fftSize * 4)
+
+            val recorder = try {
+                AudioRecord(
+                    MediaRecorder.AudioSource.MIC,
+                    sampleRate,
+                    AudioFormat.CHANNEL_IN_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT,
+                    bufSize,
+                )
+            } catch (_: Exception) {
+                capturing = false
+                return@thread
+            }
+
+            if (recorder.state != AudioRecord.STATE_INITIALIZED) {
+                recorder.release()
+                capturing = false
+                return@thread
+            }
+
+            val pcm = ShortArray(fftSize)
+            val re = DoubleArray(fftSize)
+            val im = DoubleArray(fftSize)
+            val hann = DoubleArray(fftSize) { i ->
+                0.5 * (1.0 - cos(2.0 * PI * i / (fftSize - 1)))
+            }
+            var prevEnergy = 0.0
+
+            try {
+                recorder.startRecording()
+                while (capturing) {
+                    val read = recorder.read(pcm, 0, fftSize)
+                    if (read <= 0) continue
+
+                    var sumSq = 0.0
+                    for (i in 0 until fftSize) {
+                        val s = if (i < read) pcm[i] / 32768.0 else 0.0
+                        sumSq += s * s
+                        re[i] = s * hann[i]
+                        im[i] = 0.0
+                    }
+
+                    // Scale RMS so normal room music / voice maps comfortably into 0..1.
+                    val rms = sqrt(sumSq / fftSize)
+                    val energy = (rms * 4.5).coerceIn(0.0, 1.0)
+                    val onset = ((energy - prevEnergy) * 3.5).coerceIn(0.0, 1.0)
+                    prevEnergy = prevEnergy * 0.72 + energy * 0.28
+
+                    fft(re, im)
+
+                    // Group positive bins (1..fftSize/2) into 16 perceptual bands.
+                    val half = fftSize / 2
+                    val payload = DoubleArray(bandCount + 2)
+                    for (b in 0 until bandCount) {
+                        val startBin = (b * b * half) / (bandCount * bandCount) + 1
+                        val endBin = maxOf(
+                            startBin + 1,
+                            ((b + 1) * (b + 1) * half) / (bandCount * bandCount) + 1,
+                        ).coerceAtMost(half)
+                        var magSum = 0.0
+                        var count = 0
+                        for (k in startBin until endBin) {
+                            magSum += sqrt(re[k] * re[k] + im[k] * im[k])
+                            count++
+                        }
+                        val avg = if (count > 0) magSum / count else 0.0
+                        payload[b] = (avg * 0.22).coerceIn(0.0, 1.0)
+                    }
+                    payload[bandCount] = energy
+                    payload[bandCount + 1] = onset
+
+                    mainHandler.post {
+                        eventSink?.success(payload)
+                    }
+                }
+            } catch (_: Exception) {
+                // Stop gracefully on audio focus loss or dispose.
+            } finally {
+                try {
+                    recorder.stop()
+                } catch (_: Exception) {
+                }
+                recorder.release()
+                capturing = false
+            }
+        }
+    }
+
+    private fun stopMicCapture() {
+        capturing = false
+        audioThread?.join(250)
+        audioThread = null
+    }
+
+    override fun onDestroy() {
+        stopMicCapture()
+        super.onDestroy()
+    }
+
+    // Compact in-place radix-2 Cooley-Tukey FFT.
+    private fun fft(re: DoubleArray, im: DoubleArray) {
+        val n = re.size
+        var j = 0
+        for (i in 1 until n) {
+            var bit = n shr 1
+            while ((j and bit) != 0) {
+                j = j xor bit
+                bit = bit shr 1
+            }
+            j = j xor bit
+            if (i < j) {
+                val tr = re[i]; re[i] = re[j]; re[j] = tr
+                val ti = im[i]; im[i] = im[j]; im[j] = ti
+            }
+        }
+        var len = 2
+        while (len <= n) {
+            val ang = -2.0 * PI / len
+            val wLenRe = cos(ang)
+            val wLenIm = sin(ang)
+            var i = 0
+            while (i < n) {
+                var wRe = 1.0
+                var wIm = 0.0
+                for (k in 0 until len / 2) {
+                    val uRe = re[i + k]
+                    val uIm = im[i + k]
+                    val vRe = re[i + k + len / 2] * wRe - im[i + k + len / 2] * wIm
+                    val vIm = re[i + k + len / 2] * wIm + im[i + k + len / 2] * wRe
+                    re[i + k] = uRe + vRe
+                    im[i + k] = uIm + vIm
+                    re[i + k + len / 2] = uRe - vRe
+                    im[i + k + len / 2] = uIm - vIm
+                    val nextRe = wRe * wLenRe - wIm * wLenIm
+                    wIm = wRe * wLenIm + wIm * wLenRe
+                    wRe = nextRe
+                }
+                i += len
+            }
+            len = len shl 1
+        }
     }
 }

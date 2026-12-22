@@ -47,6 +47,7 @@ class RoomController extends ChangeNotifier {
   EffectMode _activeEffect = EffectMode.spectrum;
   RgbColor _effectColor = const RgbColor(72, 180, 255);
   int _effectBrightness = 210;
+  AudioInputMode _audioInputMode = AudioInputMode.liveMic;
   GainMode _gainMode = GainMode.auto;
   double _manualGain = 1.0;
   double _noiseGate = 0.05;
@@ -64,6 +65,7 @@ class RoomController extends ChangeNotifier {
   EffectMode get activeEffect => _activeEffect;
   RgbColor get effectColor => _effectColor;
   int get effectBrightness => _effectBrightness;
+  AudioInputMode get audioInputMode => _audioInputMode;
   GainMode get gainMode => _gainMode;
   double get manualGain => _manualGain;
   double get noiseGate => _noiseGate;
@@ -126,6 +128,7 @@ class RoomController extends ChangeNotifier {
       brightness: _effectBrightness,
       liveUdpEnabled: _liveUdpEnabled,
       targets: streamTargets,
+      audioInputMode: _audioInputMode,
     );
     _engine.configure(
       gainMode: _gainMode,
@@ -451,6 +454,12 @@ class RoomController extends ChangeNotifier {
   void setLiveUdpEnabled(bool enabled) {
     _liveUdpEnabled = enabled;
     _engine.configure(liveUdpEnabled: enabled, targets: streamTargets);
+    notifyListeners();
+  }
+
+  void setAudioInputMode(AudioInputMode mode) {
+    _audioInputMode = mode;
+    _engine.configure(audioInputMode: mode);
     notifyListeners();
   }
 

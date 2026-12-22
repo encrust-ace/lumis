@@ -183,8 +183,10 @@ class EffectsScreen extends StatelessWidget {
                     const SizedBox(height: 10),
                     Row(
                       children: [
-                        const Icon(
-                          Icons.graphic_eq,
+                        Icon(
+                          controller.audioInputMode == AudioInputMode.liveMic
+                              ? Icons.mic_none
+                              : Icons.graphic_eq,
                           size: 18,
                           color: LumisTheme.textMuted,
                         ),
@@ -198,9 +200,12 @@ class EffectsScreen extends StatelessWidget {
                                 style: Theme.of(context).textTheme.bodyMedium
                                     ?.copyWith(fontWeight: FontWeight.w500),
                               ),
-                              const Text(
-                                'Linux: PipeWire monitor planned · Android: optional mic mode',
-                                style: TextStyle(
+                              Text(
+                                controller.audioInputMode ==
+                                        AudioInputMode.liveMic
+                                    ? 'Android: asks mic permission when you press Start'
+                                    : 'Using synthetic 120 BPM preview signal',
+                                style: const TextStyle(
                                   color: LumisTheme.textMuted,
                                   fontSize: 12,
                                 ),
@@ -209,6 +214,43 @@ class EffectsScreen extends StatelessWidget {
                           ),
                         ),
                       ],
+                    ),
+                    const SizedBox(height: 12),
+                    SegmentedButton<AudioInputMode>(
+                      showSelectedIcon: false,
+                      segments: const [
+                        ButtonSegment(
+                          value: AudioInputMode.liveMic,
+                          icon: Icon(Icons.mic, size: 16),
+                          label: Text('Live Mic'),
+                        ),
+                        ButtonSegment(
+                          value: AudioInputMode.synthetic,
+                          icon: Icon(Icons.waves, size: 16),
+                          label: Text('Test Signal'),
+                        ),
+                      ],
+                      selected: {controller.audioInputMode},
+                      onSelectionChanged: (sel) {
+                        LumisHaptics.tick();
+                        controller.setAudioInputMode(sel.first);
+                      },
+                    ),
+                    ValueListenableBuilder<String?>(
+                      valueListenable: controller.engine.micStatusMessage,
+                      builder: (_, message, _) {
+                        if (message == null) return const SizedBox.shrink();
+                        return Padding(
+                          padding: const EdgeInsets.only(top: 10),
+                          child: Text(
+                            message,
+                            style: const TextStyle(
+                              color: LumisTheme.warnAmber,
+                              fontSize: 12,
+                            ),
+                          ),
+                        );
+                      },
                     ),
                     const SizedBox(height: 14),
                     SegmentedButton<GainMode>(
