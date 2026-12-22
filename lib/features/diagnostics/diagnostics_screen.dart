@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme.dart';
@@ -306,7 +307,61 @@ class DiagnosticsScreen extends StatelessWidget {
             ),
             const SizedBox(height: 12),
 
-            // 4. Local-first / HA fallback status
+            // 4. Backup & Restore (JSON export / import)
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'BACKUP & SHARE',
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: LumisTheme.textMuted,
+                        letterSpacing: 1.2,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    const Text(
+                      'Export your rooms and devices as JSON to restore on a new device or share with family.',
+                      style: TextStyle(
+                        color: LumisTheme.textMuted,
+                        fontSize: 12,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: () {
+                              LumisHaptics.tick();
+                              _showExportDialog(context, controller);
+                            },
+                            icon: const Icon(Icons.upload_file, size: 16),
+                            label: const Text('Export JSON'),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: () {
+                              LumisHaptics.tick();
+                              _showImportDialog(context, controller);
+                            },
+                            icon: const Icon(Icons.download, size: 16),
+                            label: const Text('Import JSON'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+
+            // 5. Local-first / HA fallback status
             Card(
               child: ListTile(
                 dense: true,
@@ -379,6 +434,234 @@ class _MetricBox extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+Future<void> _showExportDialog(
+  BuildContext context,
+  RoomController controller,
+) async {
+  final json = controller.exportRegistryJson();
+  await Clipboard.setData(ClipboardData(text: json));
+  if (!context.mounted) return;
+  await showDialog<void>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      backgroundColor: LumisTheme.surface,
+      title: const Text('Export Backup JSON'),
+      content: SizedBox(
+        width: 420,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Copied to clipboard. Save this JSON or share it with a family member to import in Lumis.',
+              style: TextStyle(color: LumisTheme.textMuted, fontSize: 12),
+            ),
+            const SizedBox(height: 10),
+            Container(
+              constraints: const BoxConstraints(maxHeight: 240),
+              width: double.infinity,
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: LumisTheme.bg,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: LumisTheme.border),
+              ),
+              child: SingleChildScrollView(
+                child: SelectableText(
+                  json,
+                  style: const TextStyle(
+                    fontFamily: 'monospace',
+                    fontSize: 11,
+                    color: LumisTheme.textPrimary,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton.icon(
+          onPressed: () async {
+            LumisHaptics.confirm();
+            await Clipboard.setData(ClipboardData(text: json));
+            if (ctx.mounted) {
+              ScaffoldMessenger.of(ctx).showSnackBar(
+                const SnackBar(
+                  content: Text('Backup JSON copied to clipboard'),
+                  duration: Duration(seconds: 2),
+                ),
+              );
+            }
+          },
+          icon: const Icon(Icons.copy, size: 16),
+          label: const Text('Copy'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(ctx),
+          child: const Text('Done'),
+        ),
+      ],
+    ),
+  );
+}
+
+Future<void> _showImportDialog(
+  BuildContext context,
+  RoomController controller,
+) async {
+  final imported = await showDialog<bool>(
+    context: context,
+    builder: (_) => _ImportBackupDialog(controller: controller),
+  );
+  if (imported == true && context.mounted) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          'Imported ${controller.rooms.length} rooms and ${controller.devices.length} devices',
+        ),
+        duration: const Duration(seconds: 2),
+      ),
+    );
+  }
+}
+
+class _ImportBackupDialog extends StatefulWidget {
+  const _ImportBackupDialog({required this.controller});
+
+  final RoomController controller;
+
+  @override
+  State<_ImportBackupDialog> createState() => _ImportBackupDialogState();
+}
+
+class _ImportBackupDialogState extends State<_ImportBackupDialog> {
+  final TextEditingController _textCtrl = TextEditingController();
+  bool _merge = true;
+  String? _error;
+
+  @override
+  void dispose() {
+    _textCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pasteFromClipboard() async {
+    final data = await Clipboard.getData(Clipboard.kTextPlain);
+    if (data?.text != null && mounted) {
+      setState(() {
+        _textCtrl.text = data!.text!;
+        _error = null;
+      });
+    }
+  }
+
+  Future<void> _import() async {
+    final raw = _textCtrl.text.trim();
+    if (raw.isEmpty) {
+      setState(() => _error = 'Paste backup JSON first.');
+      return;
+    }
+    final err = await widget.controller.importRegistryJson(raw, merge: _merge);
+    if (!mounted) return;
+    if (err != null) {
+      setState(() => _error = err);
+      return;
+    }
+    LumisHaptics.confirm();
+    Navigator.pop(context, true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: LumisTheme.surface,
+      title: const Text('Import Backup JSON'),
+      content: SizedBox(
+        width: 420,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SizedBox(
+                width: double.infinity,
+                child: SegmentedButton<bool>(
+                  showSelectedIcon: false,
+                  segments: const [
+                    ButtonSegment(
+                      value: true,
+                      label: Text('Merge', maxLines: 1, softWrap: false),
+                    ),
+                    ButtonSegment(
+                      value: false,
+                      label: Text('Replace all', maxLines: 1, softWrap: false),
+                    ),
+                  ],
+                  selected: {_merge},
+                  onSelectionChanged: (sel) {
+                    LumisHaptics.tick();
+                    setState(() => _merge = sel.first);
+                  },
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                _merge
+                    ? 'Keeps existing devices and adds/updates imported ones.'
+                    : 'Replaces your entire local registry with this backup.',
+                style: const TextStyle(
+                  color: LumisTheme.textMuted,
+                  fontSize: 12,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: _pasteFromClipboard,
+                  icon: const Icon(Icons.paste, size: 16),
+                  label: const Text('Paste from clipboard'),
+                ),
+              ),
+              TextField(
+                controller: _textCtrl,
+                minLines: 4,
+                maxLines: 8,
+                style: const TextStyle(fontFamily: 'monospace', fontSize: 11),
+                decoration: const InputDecoration(
+                  hintText: '{"rooms": [...], "devices": [...]}',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              if (_error != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  _error!,
+                  style: const TextStyle(
+                    color: LumisTheme.errRed,
+                    fontSize: 12,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: _import,
+          child: const Text('Import'),
+        ),
+      ],
     );
   }
 }

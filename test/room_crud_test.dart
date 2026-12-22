@@ -105,4 +105,89 @@ void main() {
     expect(filtered.length, 1);
     expect(filtered.single.id, 'c3');
   });
+
+  test('RoomController exports and imports JSON backup (replace & merge)',
+      () async {
+    final controller = RoomController(
+      registry: InMemoryDeviceRegistry(),
+      engine: LumisEngineController(spawnIsolate: false),
+      useMockDrivers: true,
+    );
+    await controller.init();
+    final room = await controller.addRoom('Desk');
+    await controller.addDevice(
+      LightDevice(
+        id: 'wled_desk',
+        name: 'Desk Strip',
+        roomId: room.id,
+        protocol: LightProtocol.wled,
+        host: '192.168.1.41',
+        capabilities: const DeviceCapabilities(supportsDdp: true, pixelCount: 60),
+      ),
+    );
+
+    final exported = controller.exportRegistryJson();
+    expect(exported, contains('Desk Strip'));
+
+    // Replace import into fresh controller
+    final restored = RoomController(
+      registry: InMemoryDeviceRegistry(),
+      engine: LumisEngineController(spawnIsolate: false),
+      useMockDrivers: true,
+    );
+    await restored.init();
+    final err = await restored.importRegistryJson(exported, merge: false);
+    expect(err, isNull);
+    expect(restored.rooms.single.name, 'Desk');
+    expect(restored.devices.single.name, 'Desk Strip');
+
+    // Merge import adds new room without dropping existing
+    final mergeErr = await restored.importRegistryJson(
+      '{"rooms":[{"id":"living","name":"Living","sortOrder":1}],"devices":[]}',
+      merge: true,
+    );
+    expect(mergeErr, isNull);
+    expect(restored.rooms.length, 2);
+    expect(restored.devices.length, 1);
+
+    // Invalid JSON rejected cleanly
+    expect(await restored.importRegistryJson('not json'), isNotNull);
+
+    // Unknown protocol rejected without modifying existing data
+    expect(
+      await restored.importRegistryJson(
+        '{"schemaVersion":1,"rooms":[{"id":"r1","name":"R1"}],"devices":[{"id":"d1","name":"Bad","roomId":"r1","protocol":"zigbee","host":"192.168.1.9"}]}',
+      ),
+      contains('invalid protocol'),
+    );
+    // Dangling roomId rejected
+    expect(
+      await restored.importRegistryJson(
+        '{"schemaVersion":1,"rooms":[],"devices":[{"id":"d1","name":"Orphan","roomId":"missing","protocol":"wled","host":"192.168.1.9"}]}',
+      ),
+      contains('unknown room'),
+    );
+    // Unsupported schemaVersion rejected
+    expect(
+      await restored.importRegistryJson(
+        '{"schemaVersion":99,"rooms":[],"devices":[]}',
+      ),
+      contains('schemaVersion'),
+    );
+    // Bad port rejected
+    expect(
+      await restored.importRegistryJson(
+        '{"schemaVersion":1,"rooms":[{"id":"r1","name":"R1"}],"devices":[{"id":"d1","name":"BadPort","roomId":"r1","protocol":"wled","host":"192.168.1.9","port":99999}]}',
+      ),
+      contains('invalid port'),
+    );
+    // Original data remained untouched after all rejected imports
+    expect(restored.rooms.length, 2);
+    expect(restored.devices.length, 1);
+
+    await controller.engine.dispose();
+    await controller.dispose();
+    await restored.engine.dispose();
+    await restored.dispose();
+  });
 }
