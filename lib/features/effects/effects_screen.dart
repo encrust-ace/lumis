@@ -527,25 +527,38 @@ class EffectsScreen extends StatelessWidget {
                         },
                       ),
                       const SizedBox(height: 12),
-                      SegmentedButton<GainMode>(
-                        showSelectedIcon: false,
-                        segments: const [
-                          ButtonSegment(
-                            value: GainMode.auto,
-                            icon: Icon(Icons.auto_fix_high, size: 16),
-                            label: Text('Auto Boost (AGC)'),
-                          ),
-                          ButtonSegment(
-                            value: GainMode.manual,
-                            icon: Icon(Icons.tune, size: 16),
-                            label: Text('Manual'),
-                          ),
-                        ],
-                        selected: {controller.gainMode},
-                        onSelectionChanged: (sel) {
-                          LumisHaptics.tick();
-                          controller.setGainMode(sel.first);
-                        },
+                      SizedBox(
+                        width: double.infinity,
+                        child: SegmentedButton<GainMode>(
+                          showSelectedIcon: false,
+                          segments: const [
+                            ButtonSegment(
+                              value: GainMode.auto,
+                              icon: Icon(Icons.auto_fix_high, size: 15),
+                              label: Text(
+                                'Auto Boost (AGC)',
+                                maxLines: 1,
+                                softWrap: false,
+                                style: TextStyle(fontSize: 12),
+                              ),
+                            ),
+                            ButtonSegment(
+                              value: GainMode.manual,
+                              icon: Icon(Icons.tune, size: 15),
+                              label: Text(
+                                'Manual',
+                                maxLines: 1,
+                                softWrap: false,
+                                style: TextStyle(fontSize: 12),
+                              ),
+                            ),
+                          ],
+                          selected: {controller.gainMode},
+                          onSelectionChanged: (sel) {
+                            LumisHaptics.tick();
+                            controller.setGainMode(sel.first);
+                          },
+                        ),
                       ),
                       const SizedBox(height: 8),
                       Text(
