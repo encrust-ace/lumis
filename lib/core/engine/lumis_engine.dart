@@ -104,7 +104,11 @@ class LumisEngineController {
     _workerPort?.send(const StartEngineCommand());
   }
 
-  void stop() => _workerPort?.send(const StopEngineCommand());
+  Future<void> stop() async {
+    _running = false;
+    await _stopAndroidMic();
+    _workerPort?.send(const StopEngineCommand());
+  }
 
   /// Re-binds the UDP/DDP socket after screen unlock or Wi-Fi reconnect.
   void rebindUdpSocket() => _workerPort?.send(const RebindUdpSocketCommand());
