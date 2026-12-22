@@ -2,6 +2,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme.dart';
 import '../../core/engine/engine_protocol.dart';
+import '../../core/haptics/lumis_haptics.dart';
+import '../../core/models/device.dart';
+import '../rooms/device_dialogs.dart';
 import '../rooms/room_controller.dart';
 import '../rooms/rooms_screen.dart';
 
@@ -15,96 +18,315 @@ class DiagnosticsScreen extends StatelessWidget {
     return ValueListenableBuilder<EngineTelemetry>(
       valueListenable: controller.engine.telemetry,
       builder: (context, telemetry, _) {
-        return ListView(
-          padding: const EdgeInsets.fromLTRB(10, 8, 10, 24),
-          children: [
-            // KPI grid
-            Wrap(
-              spacing: 12,
-              runSpacing: 12,
-              children: [
-                _StatCard(
-                  label: 'ACTUAL FPS',
-                  value: telemetry.actualFps.toStringAsFixed(1),
-                  hint: 'Target ${telemetry.targetFps} FPS',
-                ),
-                _StatCard(
-                  label: 'PACKET RATE',
-                  value: '${telemetry.packetsPerSecond.toStringAsFixed(0)}/s',
-                  hint: 'Total ${telemetry.totalPacketsSent}',
-                ),
-                _StatCard(
-                  label: 'DROPPED',
-                  value: '${telemetry.droppedFrames}',
-                  hint: 'Frames skipped',
-                ),
-                _StatCard(
-                  label: 'DSP CORE',
-                  value: telemetry.nativeDspLoaded ? 'Rust FFI' : 'Dart Isolate',
-                  hint: telemetry.nativeDspLoaded
-                      ? 'liblumis_dsp.so'
-                      : 'Pure Dart fallback',
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
+        final devices = controller.devices;
+        final onlineCount = devices
+            .where(
+              (d) =>
+                  d.reachability == ReachabilityStatus.reachable ||
+                  d.reachability == ReachabilityStatus.lanOnly,
+            )
+            .length;
+        final offlineCount = devices
+            .where(
+              (d) =>
+                  d.reachability == ReachabilityStatus.offline ||
+                  d.reachability == ReachabilityStatus.timeout,
+            )
+            .length;
+        final onCount = devices.where((d) => d.state.isOn).length;
 
-            // Fallback / HA status
+        return ListView(
+          padding: const EdgeInsets.fromLTRB(10, 8, 10, 28),
+          children: [
+            // 1. Offline fallback master controls (when HA is down, this is gold)
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Text(
+                          'QUICK ACTIONS',
+                          style: Theme.of(context).textTheme.labelSmall
+                              ?.copyWith(
+                                color: LumisTheme.textMuted,
+                                letterSpacing: 1.2,
+                              ),
+                        ),
+                        const Spacer(),
+                        Text(
+                          '$onCount/${devices.length} on',
+                          style: Theme.of(context).textTheme.labelSmall
+                              ?.copyWith(color: LumisTheme.textMuted),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: FilledButton.tonalIcon(
+                            onPressed: devices.isEmpty
+                                ? null
+                                : () async {
+                                    LumisHaptics.toggle();
+                                    for (final r in controller.rooms) {
+                                      await controller.setRoomPower(r.id, true);
+                                    }
+                                  },
+                            icon: const Icon(Icons.lightbulb, size: 16),
+                            label: const Text('All On'),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: devices.isEmpty
+                                ? null
+                                : () async {
+                                    LumisHaptics.toggle();
+                                    await controller.engine.stop();
+                                    for (final r in controller.rooms) {
+                                      await controller.setRoomPower(
+                                        r.id,
+                                        false,
+                                      );
+                                    }
+                                  },
+                            icon: const Icon(
+                              Icons.power_settings_new,
+                              size: 16,
+                            ),
+                            label: const Text('All Off'),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: () {
+                              LumisHaptics.tick();
+                              controller.engine.rebindUdpSocket();
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text('UDP/DDP socket refreshed'),
+                                  duration: Duration(seconds: 2),
+                                ),
+                              );
+                            },
+                            icon: const Icon(Icons.sync_alt, size: 16),
+                            label: const Text('Refresh UDP'),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: () {
+                              LumisHaptics.tick();
+                              showScanLanDialog(
+                                context,
+                                controller: controller,
+                              );
+                            },
+                            icon: const Icon(Icons.wifi_find, size: 16),
+                            label: const Text('Scan LAN'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+
+            // 2. Live streaming telemetry (compact 4-tile grid)
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          width: 8,
+                          height: 8,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: telemetry.running
+                                ? LumisTheme.okGreen
+                                : LumisTheme.textMuted,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          telemetry.running
+                              ? 'STREAMING LIVE'
+                              : 'ENGINE IDLE',
+                          style: Theme.of(context).textTheme.labelSmall
+                              ?.copyWith(
+                                color: telemetry.running
+                                    ? LumisTheme.okGreen
+                                    : LumisTheme.textMuted,
+                                letterSpacing: 1.2,
+                              ),
+                        ),
+                        const Spacer(),
+                        Text(
+                          telemetry.nativeDspLoaded
+                              ? 'Rust FFI'
+                              : 'Dart Isolate',
+                          style: Theme.of(context).textTheme.labelSmall
+                              ?.copyWith(color: LumisTheme.textMuted),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _MetricBox(
+                            label: 'FPS',
+                            value: telemetry.actualFps.toStringAsFixed(1),
+                            sub: 'Target ${telemetry.targetFps}',
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: _MetricBox(
+                            label: 'PKT / SEC',
+                            value:
+                                telemetry.packetsPerSecond.toStringAsFixed(0),
+                            sub: '${telemetry.totalPacketsSent} total',
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _MetricBox(
+                            label: 'DROPPED',
+                            value: '${telemetry.droppedFrames}',
+                            sub: 'Frames skipped',
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: _MetricBox(
+                            label: 'TARGETS',
+                            value: '${telemetry.targetCount}',
+                            sub: 'DDP strips active',
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+
+            // 3. Device health & quick edit
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Text(
+                          'DEVICES ($onlineCount up · $offlineCount down)',
+                          style: Theme.of(context).textTheme.labelSmall
+                              ?.copyWith(
+                                color: LumisTheme.textMuted,
+                                letterSpacing: 1.2,
+                              ),
+                        ),
+                        const Spacer(),
+                        TextButton.icon(
+                          onPressed: devices.isEmpty
+                              ? null
+                              : () {
+                                  LumisHaptics.tick();
+                                  controller.probeAllDevices();
+                                },
+                          icon: const Icon(Icons.radar, size: 16),
+                          label: const Text('Probe all'),
+                        ),
+                      ],
+                    ),
+                    if (devices.isEmpty)
+                      const Padding(
+                        padding: EdgeInsets.only(bottom: 12),
+                        child: Text(
+                          'No devices registered locally yet.',
+                          style: TextStyle(
+                            color: LumisTheme.textMuted,
+                            fontSize: 13,
+                          ),
+                        ),
+                      )
+                    else
+                      for (final d in devices) ...[
+                        const Divider(height: 1),
+                        ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          dense: true,
+                          title: Text(
+                            d.name,
+                            style: const TextStyle(fontWeight: FontWeight.w500),
+                          ),
+                          subtitle: Text(
+                            '${d.protocol.name.toUpperCase()} · ${d.host}:${d.effectivePort}',
+                            style: const TextStyle(fontSize: 12),
+                          ),
+                          trailing: ReachabilityBadge(
+                            status: d.reachability,
+                            rttMs: d.lastRttMs,
+                          ),
+                          onTap: () => showDeviceEditorDialog(
+                            context,
+                            controller: controller,
+                            existing: d,
+                          ),
+                        ),
+                      ],
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+
+            // 4. Local-first / HA fallback status
             Card(
               child: ListTile(
+                dense: true,
                 leading: Icon(
-                  controller.haReachable ? Icons.sync : Icons.cloud_off,
+                  controller.haReachable ? Icons.sync : Icons.lan_outlined,
                   color: controller.haReachable
                       ? LumisTheme.okGreen
-                      : LumisTheme.textMuted,
+                      : LumisTheme.accent,
                 ),
                 title: Text(
                   controller.haReachable
                       ? 'Home Assistant reachable (optional sync)'
-                      : 'Offline / LAN-only fallback active',
+                      : 'Local LAN mode (offline-first)',
                 ),
-                subtitle: const Text(
-                  'All rooms, scenes, and DDP streaming run directly on LAN.',
+                subtitle: Text(
+                  '${controller.rooms.length} rooms · ${devices.length} devices stored locally',
+                  style: const TextStyle(fontSize: 12),
                 ),
               ),
             ),
-            const SizedBox(height: 16),
-
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  'DEVICE HEALTH',
-                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        color: LumisTheme.textMuted,
-                        letterSpacing: 1.2,
-                      ),
-                ),
-                TextButton.icon(
-                  onPressed: controller.probeAllDevices,
-                  icon: const Icon(Icons.refresh, size: 16),
-                  label: const Text('Re-probe'),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-
-            for (final d in controller.devices) ...[
-              Card(
-                child: ListTile(
-                  title: Text(d.name),
-                  subtitle: Text(
-                    '${d.protocol.name.toUpperCase()} · ${d.host}:${d.effectivePort}'
-                    '${d.haEntityId != null ? ' · ${d.haEntityId}' : ''}',
-                  ),
-                  trailing: ReachabilityBadge(
-                    status: d.reachability,
-                    rttMs: d.lastRttMs,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 8),
-            ],
           ],
         );
       },
@@ -112,53 +334,50 @@ class DiagnosticsScreen extends StatelessWidget {
   }
 }
 
-class _StatCard extends StatelessWidget {
-  const _StatCard({
+class _MetricBox extends StatelessWidget {
+  const _MetricBox({
     required this.label,
     required this.value,
-    required this.hint,
+    required this.sub,
   });
 
   final String label;
   final String value;
-  final String hint;
+  final String sub;
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      width: 170,
-      child: Card(
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                label,
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      color: LumisTheme.textMuted,
-                      letterSpacing: 1.1,
-                    ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                value,
-                style: Theme.of(context)
-                    .textTheme
-                    .headlineSmall
-                    ?.copyWith(fontWeight: FontWeight.w600),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                hint,
-                style: Theme.of(context)
-                    .textTheme
-                    .bodySmall
-                    ?.copyWith(color: LumisTheme.textMuted),
-              ),
-            ],
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: LumisTheme.surfaceHigh,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: LumisTheme.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+              color: LumisTheme.textMuted,
+              fontSize: 10,
+              letterSpacing: 1.0,
+            ),
           ),
-        ),
+          const SizedBox(height: 4),
+          Text(
+            value,
+            style: Theme.of(context)
+                .textTheme
+                .titleLarge
+                ?.copyWith(fontWeight: FontWeight.w600),
+          ),
+          Text(
+            sub,
+            style: const TextStyle(color: LumisTheme.textMuted, fontSize: 11),
+          ),
+        ],
       ),
     );
   }

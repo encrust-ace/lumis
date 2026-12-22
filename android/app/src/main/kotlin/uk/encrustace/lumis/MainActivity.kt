@@ -2,6 +2,7 @@ package uk.encrustace.lumis
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioFormat
 import android.media.AudioRecord
@@ -74,6 +75,29 @@ class MainActivity : FlutterActivity() {
                 }
                 "stopMicCapture" -> {
                     stopMicCapture()
+                    result.success(true)
+                }
+                "startStreamService" -> {
+                    val withMic = call.argument<Boolean>("withMic") ?: false
+                    val intent = Intent(this, LumisStreamService::class.java).apply {
+                        action = LumisStreamService.ACTION_START
+                        putExtra(LumisStreamService.EXTRA_WITH_MIC, withMic && hasMicPermission())
+                    }
+                    try {
+                        ContextCompat.startForegroundService(this, intent)
+                        result.success(true)
+                    } catch (e: Exception) {
+                        result.error("FGS_FAILED", e.message, null)
+                    }
+                }
+                "stopStreamService" -> {
+                    val intent = Intent(this, LumisStreamService::class.java).apply {
+                        action = LumisStreamService.ACTION_STOP
+                    }
+                    try {
+                        startService(intent)
+                    } catch (_: Exception) {
+                    }
                     result.success(true)
                 }
                 else -> result.notImplemented()
@@ -223,6 +247,10 @@ class MainActivity : FlutterActivity() {
 
     override fun onDestroy() {
         stopMicCapture()
+        try {
+            stopService(Intent(this, LumisStreamService::class.java))
+        } catch (_: Exception) {
+        }
         super.onDestroy()
     }
 

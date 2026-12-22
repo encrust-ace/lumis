@@ -44,9 +44,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Audio-Reactive Stream'), findsOneWidget);
 
-    await tester.tap(find.text('Diagnostics'));
+    await tester.tap(find.text('System'));
     await tester.pumpAndSettle();
-    expect(find.text('DEVICE HEALTH'), findsOneWidget);
+    expect(find.text('QUICK ACTIONS'), findsOneWidget);
 
     await controller.engine.dispose();
     await controller.dispose();

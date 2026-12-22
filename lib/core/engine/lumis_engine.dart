@@ -101,13 +101,36 @@ class LumisEngineController {
   Future<void> start() async {
     _running = true;
     await _syncMicWithEffect();
+    await _startForegroundService();
     _workerPort?.send(const StartEngineCommand());
   }
 
   Future<void> stop() async {
     _running = false;
     await _stopAndroidMic();
+    await _stopForegroundService();
     _workerPort?.send(const StopEngineCommand());
+  }
+
+  Future<void> _startForegroundService() async {
+    if (!Platform.isAndroid) return;
+    try {
+      await _audioMethodChannel.invokeMethod<bool>(
+        'startStreamService',
+        {'withMic': _effectMode.isAudioReactive && _micSub != null},
+      );
+    } catch (_) {
+      // Non-fatal if background restriction blocks foreground service.
+    }
+  }
+
+  Future<void> _stopForegroundService() async {
+    if (!Platform.isAndroid) return;
+    try {
+      await _audioMethodChannel.invokeMethod<bool>('stopStreamService');
+    } catch (_) {
+      // Ignore stop failures during teardown.
+    }
   }
 
   /// Re-binds the UDP/DDP socket after screen unlock or Wi-Fi reconnect.
@@ -119,8 +142,12 @@ class LumisEngineController {
     if (!Platform.isAndroid) return;
     if (_running && _effectMode.isAudioReactive) {
       await _startAndroidMic();
+      await _startForegroundService();
     } else {
       await _stopAndroidMic();
+      if (_running) {
+        await _startForegroundService();
+      }
     }
   }
 
@@ -213,6 +240,7 @@ class LumisEngineController {
 
   Future<void> dispose() async {
     await _stopAndroidMic();
+    await _stopForegroundService();
     _workerPort?.send(const ShutdownEngineCommand());
     await _sub?.cancel();
     _receivePort?.close();
