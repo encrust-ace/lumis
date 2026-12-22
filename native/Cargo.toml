@@ -2,7 +2,7 @@
 name = "lumis_dsp"
 version = "0.1.0"
 edition = "2021"
-description = "Optional native DSP, FFT, and DDP packetizer for Lumis (in.encrust.lumis)"
+description = "Optional native DSP, FFT, and DDP packetizer for Lumis (uk.encrustace.lumis)"
 
 [lib]
 name = "lumis_dsp"

@@ -13,7 +13,9 @@ import 'engine_worker.dart';
 /// Widgets only observe [telemetry] (`ValueListenable<EngineTelemetry>`) at a
 /// throttled ~12 Hz cadence; no sockets or FFT math ever execute on the UI thread.
 class LumisEngineController {
-  LumisEngineController();
+  LumisEngineController({this.spawnIsolate = true});
+
+  final bool spawnIsolate;
 
   final ValueNotifier<EngineTelemetry> telemetry = ValueNotifier(
     EngineTelemetry.idle(),
@@ -36,6 +38,10 @@ class LumisEngineController {
     List<StreamTarget> targets = const [],
   }) async {
     if (_initialized) return;
+    if (!spawnIsolate) {
+      _initialized = true;
+      return;
+    }
     _receivePort = ReceivePort();
     final portCompleter = Completer<SendPort>();
 

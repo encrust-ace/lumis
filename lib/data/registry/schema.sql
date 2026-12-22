@@ -1,4 +1,4 @@
--- Lumis (in.encrust.lumis) Local-First SQLite Registry Schema
+-- Lumis (uk.encrustace.lumis) Local-First SQLite Registry Schema
 -- Version: 1
 -- No internet or Home Assistant connection required at startup.
 

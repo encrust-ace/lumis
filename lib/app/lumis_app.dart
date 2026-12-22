@@ -1,0 +1,140 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../features/diagnostics/diagnostics_screen.dart';
+import '../features/effects/effects_screen.dart';
+import '../features/rooms/room_controller.dart';
+import '../features/rooms/rooms_screen.dart';
+import 'theme.dart';
+
+class LumisApp extends StatelessWidget {
+  const LumisApp({super.key, required this.controller});
+
+  final RoomController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'Lumis',
+      debugShowCheckedModeBanner: false,
+      theme: LumisTheme.dark(),
+      home: _LumisShell(controller: controller),
+    );
+  }
+}
+
+class _LumisShell extends StatefulWidget {
+  const _LumisShell({required this.controller});
+
+  final RoomController controller;
+
+  @override
+  State<_LumisShell> createState() => _LumisShellState();
+}
+
+class _LumisShellState extends State<_LumisShell> {
+  int _index = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: widget.controller,
+      builder: (context, _) {
+        final wide = MediaQuery.sizeOf(context).width >= 760;
+        final body = switch (_index) {
+          0 => RoomsScreen(controller: widget.controller),
+          1 => EffectsScreen(controller: widget.controller),
+          _ => DiagnosticsScreen(controller: widget.controller),
+        };
+
+        return Scaffold(
+          appBar: AppBar(
+            title: Row(
+              children: [
+                const Text(
+                  'Lumis',
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(width: 10),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: LumisTheme.surfaceHigh,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: LumisTheme.border),
+                  ),
+                  child: Text(
+                    widget.controller.haReachable ? 'LAN + HA' : 'LAN-only',
+                    style: const TextStyle(
+                      fontSize: 11,
+                      color: LumisTheme.textMuted,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          body: widget.controller.isLoaded
+              ? (wide
+                  ? Row(
+                      children: [
+                        NavigationRail(
+                          backgroundColor: LumisTheme.surface,
+                          selectedIndex: _index,
+                          onDestinationSelected: (i) =>
+                              setState(() => _index = i),
+                          labelType: NavigationRailLabelType.all,
+                          destinations: const [
+                            NavigationRailDestination(
+                              icon: Icon(Icons.home_outlined),
+                              selectedIcon: Icon(Icons.home),
+                              label: Text('Rooms'),
+                            ),
+                            NavigationRailDestination(
+                              icon: Icon(Icons.graphic_eq_outlined),
+                              selectedIcon: Icon(Icons.graphic_eq),
+                              label: Text('Effects'),
+                            ),
+                            NavigationRailDestination(
+                              icon: Icon(Icons.speed_outlined),
+                              selectedIcon: Icon(Icons.speed),
+                              label: Text('Diagnostics'),
+                            ),
+                          ],
+                        ),
+                        const VerticalDivider(width: 1),
+                        Expanded(child: body),
+                      ],
+                    )
+                  : body)
+              : const Center(child: CircularProgressIndicator()),
+          bottomNavigationBar: wide
+              ? null
+              : NavigationBar(
+                  selectedIndex: _index,
+                  onDestinationSelected: (i) => setState(() => _index = i),
+                  destinations: const [
+                    NavigationDestination(
+                      icon: Icon(Icons.home_outlined),
+                      selectedIcon: Icon(Icons.home),
+                      label: 'Rooms',
+                    ),
+                    NavigationDestination(
+                      icon: Icon(Icons.graphic_eq_outlined),
+                      selectedIcon: Icon(Icons.graphic_eq),
+                      label: 'Effects',
+                    ),
+                    NavigationDestination(
+                      icon: Icon(Icons.speed_outlined),
+                      selectedIcon: Icon(Icons.speed),
+                      label: 'Diagnostics',
+                    ),
+                  ],
+                ),
+        );
+      },
+    );
+  }
+}

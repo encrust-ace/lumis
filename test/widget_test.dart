@@ -1,30 +1,35 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
-
-import 'package:lumis/main.dart';
+import 'package:lumis/app/lumis_app.dart';
+import 'package:lumis/core/engine/lumis_engine.dart';
+import 'package:lumis/data/registry/device_registry.dart';
+import 'package:lumis/features/rooms/room_controller.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  testWidgets('Lumis renders rooms and navigates to Effects & Diagnostics',
+      (WidgetTester tester) async {
+    final controller = RoomController(
+      registry: InMemoryDeviceRegistry(),
+      engine: LumisEngineController(spawnIsolate: false),
+      useMockDrivers: true,
+    );
+    await controller.init();
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+    await tester.pumpWidget(LumisApp(controller: controller));
+    await tester.pumpAndSettle();
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
+    expect(find.text('Lumis'), findsOneWidget);
+    expect(find.text('Desk'), findsOneWidget);
+    expect(find.text('Desk Bias Strip'), findsOneWidget);
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+    await tester.tap(find.text('Effects'));
+    await tester.pumpAndSettle();
+    expect(find.text('Audio-Reactive Stream'), findsOneWidget);
+
+    await tester.tap(find.text('Diagnostics'));
+    await tester.pumpAndSettle();
+    expect(find.text('DEVICE HEALTH'), findsOneWidget);
+
+    await controller.engine.dispose();
+    await controller.dispose();
   });
 }
