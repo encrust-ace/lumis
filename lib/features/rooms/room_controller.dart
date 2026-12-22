@@ -27,8 +27,8 @@ class RoomController extends ChangeNotifier {
     this._haSync = const NoOpHomeAssistantSync(),
     LanScanner? scanner,
     bool useMockDrivers = false,
-  })  : _scanner = scanner ?? LanScanner(),
-        _drivers = drivers ?? _defaultDrivers(useMockDrivers);
+  }) : _scanner = scanner ?? LanScanner(),
+       _drivers = drivers ?? _defaultDrivers(useMockDrivers);
 
   final DeviceRegistryStore _registry;
   final LumisEngineController _engine;
@@ -179,7 +179,9 @@ class RoomController extends ChangeNotifier {
 
   Future<void> removeRoom(String roomId) async {
     _rooms = _rooms.where((r) => r.id != roomId).toList(growable: false);
-    _devices = _devices.where((d) => d.roomId != roomId).toList(growable: false);
+    _devices = _devices
+        .where((d) => d.roomId != roomId)
+        .toList(growable: false);
     _scenes = _scenes.where((s) => s.roomId != roomId).toList(growable: false);
     if (_selectedRoomId == roomId) {
       _selectedRoomId = _rooms.isNotEmpty ? _rooms.first.id : '';
@@ -279,8 +281,9 @@ class RoomController extends ChangeNotifier {
   Future<List<LightDevice>> scanLan({
     void Function(LanScanProgress progress)? onProgress,
   }) async {
-    final defaultRoomId =
-        _selectedRoomId.isNotEmpty ? _selectedRoomId : 'general';
+    final defaultRoomId = _selectedRoomId.isNotEmpty
+        ? _selectedRoomId
+        : 'general';
     return _scanner.scan(
       defaultRoomId: defaultRoomId,
       existing: _devices,
@@ -424,13 +427,13 @@ class RoomController extends ChangeNotifier {
   }
 
   Future<void> _persist() => _registry.save(
-        RegistrySnapshot(
-          rooms: _rooms,
-          devices: _devices,
-          scenes: _scenes,
-          savedAt: DateTime.now(),
-        ),
-      );
+    RegistrySnapshot(
+      rooms: _rooms,
+      devices: _devices,
+      scenes: _scenes,
+      savedAt: DateTime.now(),
+    ),
+  );
 
   static String _slugify(String input) => input
       .toLowerCase()

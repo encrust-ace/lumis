@@ -69,12 +69,15 @@ Future<void> showDeviceEditorDialog(
   if (protocol == LightProtocol.mock) protocol = LightProtocol.wled;
 
   final rooms = controller.rooms;
-  var roomId = existing?.roomId ??
+  var roomId =
+      existing?.roomId ??
       (controller.selectedRoomId.isNotEmpty
           ? controller.selectedRoomId
           : (rooms.isNotEmpty ? rooms.first.id : '__new__'));
-  var streaming = existing?.streamingEnabled ?? (protocol == LightProtocol.wled);
-  var supportsCct = existing?.capabilities.supportsCct ?? (protocol != LightProtocol.wled);
+  var streaming =
+      existing?.streamingEnabled ?? (protocol == LightProtocol.wled);
+  var supportsCct =
+      existing?.capabilities.supportsCct ?? (protocol != LightProtocol.wled);
   String? errorText;
 
   await showDialog<void>(
@@ -114,7 +117,8 @@ Future<void> showDeviceEditorDialog(
           final mac = macCtrl.text.trim().isEmpty ? null : macCtrl.text.trim();
           final ha = haCtrl.text.trim().isEmpty ? null : haCtrl.text.trim();
 
-          final id = existing?.id ??
+          final id =
+              existing?.id ??
               '${protocol.name}_${host.replaceAll(RegExp(r'[^a-zA-Z0-9]'), '_')}';
 
           final device = LightDevice(
@@ -167,25 +171,31 @@ Future<void> showDeviceEditorDialog(
                     ),
                   ),
                   const SizedBox(height: 12),
-                  DropdownButtonFormField<LightProtocol>(
-                    initialValue: protocol,
-                    decoration: const InputDecoration(labelText: 'Protocol'),
-                    items: const [
-                      DropdownMenuItem(
+                  Text(
+                    'Protocol',
+                    style: Theme.of(ctx).textTheme.labelMedium
+                        ?.copyWith(color: LumisTheme.textMuted),
+                  ),
+                  const SizedBox(height: 8),
+                  SegmentedButton<LightProtocol>(
+                    showSelectedIcon: false,
+                    segments: const [
+                      ButtonSegment(
                         value: LightProtocol.wled,
-                        child: Text('WLED (HTTP + UDP/DDP)'),
+                        label: Text('WLED'),
                       ),
-                      DropdownMenuItem(
+                      ButtonSegment(
                         value: LightProtocol.wiz,
-                        child: Text('WiZ (UDP :38899)'),
+                        label: Text('WiZ'),
                       ),
-                      DropdownMenuItem(
+                      ButtonSegment(
                         value: LightProtocol.esphome,
-                        child: Text('ESPHome (HTTP web_server)'),
+                        label: Text('ESPHome'),
                       ),
                     ],
-                    onChanged: (v) {
-                      if (v == null) return;
+                    selected: {protocol},
+                    onSelectionChanged: (selection) {
+                      final v = selection.first;
                       setState(() {
                         protocol = v;
                         if (v == LightProtocol.wled) {
@@ -198,19 +208,20 @@ Future<void> showDeviceEditorDialog(
                       });
                     },
                   ),
-                  const SizedBox(height: 12),
-                  DropdownButtonFormField<String>(
-                    initialValue: roomId,
-                    decoration: const InputDecoration(labelText: 'Room'),
-                    items: [
+                  const SizedBox(height: 16),
+                  DropdownMenu<String>(
+                    initialSelection: roomId,
+                    expandedInsets: EdgeInsets.zero,
+                    label: const Text('Room'),
+                    dropdownMenuEntries: [
                       for (final r in rooms)
-                        DropdownMenuItem(value: r.id, child: Text(r.name)),
-                      const DropdownMenuItem(
+                        DropdownMenuEntry(value: r.id, label: r.name),
+                      const DropdownMenuEntry(
                         value: '__new__',
-                        child: Text('+ New room…'),
+                        label: '+ New room…',
                       ),
                     ],
-                    onChanged: (v) {
+                    onSelected: (v) {
                       if (v != null) setState(() => roomId = v);
                     },
                   ),
@@ -418,9 +429,7 @@ class _ScanLanDialogState extends State<_ScanLanDialog> {
           children: [
             Text(
               _stage,
-              style: Theme.of(context)
-                  .textTheme
-                  .bodySmall
+              style: Theme.of(context).textTheme.bodySmall
                   ?.copyWith(color: LumisTheme.textMuted),
             ),
             const SizedBox(height: 8),
@@ -462,15 +471,9 @@ class _ScanLanDialogState extends State<_ScanLanDialog> {
       ),
       actions: [
         if (!_scanning)
-          TextButton(
-            onPressed: _startScan,
-            child: const Text('Rescan'),
-          ),
+          TextButton(onPressed: _startScan, child: const Text('Rescan')),
         if (remaining.length > 1)
-          TextButton(
-            onPressed: _addAll,
-            child: const Text('Add all'),
-          ),
+          TextButton(onPressed: _addAll, child: const Text('Add all')),
         FilledButton(
           onPressed: () {
             widget.controller.cancelScan();
@@ -521,7 +524,7 @@ Future<bool> confirmRemoveRoom(
   final detail = deviceCount == 0
       ? 'Delete room "${room.name}"?'
       : 'Delete room "${room.name}" and its $deviceCount assigned '
-          'device${deviceCount == 1 ? '' : 's'}?';
+            'device${deviceCount == 1 ? '' : 's'}?';
   final result = await showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
@@ -578,8 +581,9 @@ Future<void> showMoveDeviceDialog(
                         borderRadius: BorderRadius.circular(10),
                       ),
                       selected: room.id == device.roomId,
-                      selectedTileColor:
-                          LumisTheme.accent.withValues(alpha: 0.12),
+                      selectedTileColor: LumisTheme.accent.withValues(
+                        alpha: 0.12,
+                      ),
                       leading: Icon(
                         room.id == device.roomId
                             ? Icons.check_circle
@@ -601,8 +605,10 @@ Future<void> showMoveDeviceDialog(
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(10),
                     ),
-                    leading: const Icon(Icons.add_circle_outline,
-                        color: LumisTheme.accent),
+                    leading: const Icon(
+                      Icons.add_circle_outline,
+                      color: LumisTheme.accent,
+                    ),
                     title: const Text('New room & move here…'),
                     onTap: () => Navigator.pop(ctx, '__new__'),
                   ),
@@ -665,8 +671,7 @@ Future<void> showMoveDeviceDialog(
   }
 
   if (movedTo != device.roomId) {
-    final targetName =
-        controller.rooms.firstWhere((r) => r.id == movedTo).name;
+    final targetName = controller.rooms.firstWhere((r) => r.id == movedTo).name;
     await controller.moveDeviceToRoom(device.id, movedTo);
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(

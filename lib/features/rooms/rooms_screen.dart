@@ -49,9 +49,7 @@ class RoomsScreen extends StatelessWidget {
               const SizedBox(height: 16),
               Text(
                 'No rooms or lights yet',
-                style: Theme.of(context)
-                    .textTheme
-                    .titleMedium
+                style: Theme.of(context).textTheme.titleMedium
                     ?.copyWith(fontWeight: FontWeight.w600),
               ),
               const SizedBox(height: 6),
@@ -75,7 +73,10 @@ class RoomsScreen extends StatelessWidget {
                   OutlinedButton.icon(
                     onPressed: () =>
                         showRoomEditorDialog(context, controller: controller),
-                    icon: const Icon(Icons.create_new_folder_outlined, size: 18),
+                    icon: const Icon(
+                      Icons.create_new_folder_outlined,
+                      size: 18,
+                    ),
                     label: const Text('Create Room'),
                   ),
                   OutlinedButton.icon(
@@ -152,9 +153,7 @@ class RoomsScreen extends StatelessWidget {
                     children: [
                       Text(
                         activeRoom.name,
-                        style: Theme.of(context)
-                            .textTheme
-                            .titleMedium
+                        style: Theme.of(context).textTheme.titleMedium
                             ?.copyWith(fontWeight: FontWeight.w600),
                       ),
                       const SizedBox(height: 2),
@@ -162,10 +161,8 @@ class RoomsScreen extends StatelessWidget {
                         devices.isEmpty
                             ? 'Empty room · add or move lights here'
                             : '$onCount of ${devices.length} on'
-                                '${rooms.length > 1 ? ' · drag handle or ⋮ to move' : ''}',
-                        style: Theme.of(context)
-                            .textTheme
-                            .bodySmall
+                                  '${rooms.length > 1 ? ' · drag handle or ⋮ to move' : ''}',
+                        style: Theme.of(context).textTheme.bodySmall
                             ?.copyWith(color: LumisTheme.textMuted),
                       ),
                     ],
@@ -174,8 +171,7 @@ class RoomsScreen extends StatelessWidget {
                 if (devices.isNotEmpty)
                   Switch(
                     value: onCount > 0,
-                    onChanged: (v) =>
-                        controller.setRoomPower(activeRoom.id, v),
+                    onChanged: (v) => controller.setRoomPower(activeRoom.id, v),
                   ),
                 PopupMenuButton<String>(
                   icon: const Icon(
@@ -235,8 +231,10 @@ class RoomsScreen extends StatelessWidget {
                       child: ListTile(
                         dense: true,
                         contentPadding: EdgeInsets.zero,
-                        leading:
-                            Icon(Icons.create_new_folder_outlined, size: 18),
+                        leading: Icon(
+                          Icons.create_new_folder_outlined,
+                          size: 18,
+                        ),
                         title: Text('Create new room'),
                       ),
                     ),
@@ -269,10 +267,8 @@ class RoomsScreen extends StatelessWidget {
         if (scenes.isNotEmpty) ...[
           Text(
             'SCENES',
-            style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  color: LumisTheme.textMuted,
-                  letterSpacing: 1.2,
-                ),
+            style: Theme.of(context).textTheme.labelSmall
+                ?.copyWith(color: LumisTheme.textMuted, letterSpacing: 1.2),
           ),
           const SizedBox(height: 8),
           Wrap(
@@ -304,10 +300,8 @@ class RoomsScreen extends StatelessWidget {
           children: [
             Text(
               'LIGHTS (${devices.length})',
-              style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    color: LumisTheme.textMuted,
-                    letterSpacing: 1.2,
-                  ),
+              style: Theme.of(context).textTheme.labelSmall
+                  ?.copyWith(color: LumisTheme.textMuted, letterSpacing: 1.2),
             ),
             const Spacer(),
             TextButton.icon(
@@ -533,17 +527,15 @@ class _DeviceTile extends StatelessWidget {
                     children: [
                       Text(
                         device.name,
-                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                              fontWeight: FontWeight.w600,
-                            ),
+                        style: Theme.of(context).textTheme.titleSmall
+                            ?.copyWith(fontWeight: FontWeight.w600),
                       ),
                       const SizedBox(height: 2),
                       Text(
                         '${device.protocol.name.toUpperCase()} · ${device.host}'
                         '${device.capabilities.supportsDdp ? ' · ${device.capabilities.pixelCount}px DDP' : ''}',
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              color: LumisTheme.textMuted,
-                            ),
+                        style: Theme.of(context).textTheme.bodySmall
+                            ?.copyWith(color: LumisTheme.textMuted),
                       ),
                     ],
                   ),
@@ -572,8 +564,10 @@ class _DeviceTile extends StatelessWidget {
                         existing: device,
                       );
                     } else if (action == 'remove') {
-                      final confirmed =
-                          await confirmRemoveDevice(context, device);
+                      final confirmed = await confirmRemoveDevice(
+                        context,
+                        device,
+                      );
                       if (confirmed) {
                         await controller.removeDevice(device.id);
                       }
@@ -585,8 +579,7 @@ class _DeviceTile extends StatelessWidget {
                       child: ListTile(
                         dense: true,
                         contentPadding: EdgeInsets.zero,
-                        leading:
-                            Icon(Icons.drive_file_move_outlined, size: 18),
+                        leading: Icon(Icons.drive_file_move_outlined, size: 18),
                         title: Text('Move to room…'),
                       ),
                     ),
@@ -637,7 +630,7 @@ class _DeviceTile extends StatelessWidget {
                       max: 255,
                       onChanged: isOn
                           ? (v) =>
-                              controller.setBrightness(device.id, v.round())
+                                controller.setBrightness(device.id, v.round())
                           : null,
                     ),
                   ),
@@ -646,9 +639,8 @@ class _DeviceTile extends StatelessWidget {
                     child: Text(
                       '${(device.state.brightness / 255 * 100).round()}%',
                       textAlign: TextAlign.right,
-                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                            color: LumisTheme.textMuted,
-                          ),
+                      style: Theme.of(context).textTheme.labelSmall
+                          ?.copyWith(color: LumisTheme.textMuted),
                     ),
                   ),
                 ],
@@ -698,11 +690,7 @@ class _DeviceTile extends StatelessWidget {
 }
 
 class ReachabilityBadge extends StatelessWidget {
-  const ReachabilityBadge({
-    super.key,
-    required this.status,
-    this.rttMs,
-  });
+  const ReachabilityBadge({super.key, required this.status, this.rttMs});
 
   final ReachabilityStatus status;
   final int? rttMs;
@@ -737,10 +725,8 @@ class ReachabilityBadge extends StatelessWidget {
             rttMs != null && status != ReachabilityStatus.timeout
                 ? '$label · ${rttMs}ms'
                 : label,
-            style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  color: color,
-                  fontWeight: FontWeight.w500,
-                ),
+            style: Theme.of(context).textTheme.labelSmall
+                ?.copyWith(color: color, fontWeight: FontWeight.w500),
           ),
         ],
       ),
