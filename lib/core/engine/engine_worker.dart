@@ -28,7 +28,6 @@ Future<void> engineWorkerMain(SendPort uiPort) async {
   final nativeDsp = NativeDspBridge.tryLoad();
 
   bool running = false;
-  bool liveUdpEnabled = false;
   int targetFps = 45;
   EffectMode activeEffect = EffectMode.spectrum;
   RgbColor primaryColor = const RgbColor(72, 180, 255);
@@ -92,7 +91,7 @@ Future<void> engineWorkerMain(SendPort uiPort) async {
   }
 
   Future<void> ensureSocket() async {
-    if (!liveUdpEnabled || udpSocket != null) return;
+    if (udpSocket != null) return;
     try {
       udpSocket = await RawDatagramSocket.bind(InternetAddress.anyIPv4, 0);
     } catch (_) {
@@ -131,7 +130,6 @@ Future<void> engineWorkerMain(SendPort uiPort) async {
         gainMode: gainMode,
         appliedGain: appliedGain,
         targetCount: targets.length,
-        liveUdpEnabled: liveUdpEnabled,
       ),
     );
 
@@ -214,7 +212,7 @@ Future<void> engineWorkerMain(SendPort uiPort) async {
           );
 
           final packets = framer.frameRgb(pixelBuf);
-          if (liveUdpEnabled && udpSocket != null) {
+          if (udpSocket != null) {
             final addr = InternetAddress.tryParse(target.host);
             if (addr != null) {
               for (final pkt in packets) {
@@ -276,14 +274,6 @@ Future<void> engineWorkerMain(SendPort uiPort) async {
       }
       if (message.noiseGate != null) {
         noiseGate = message.noiseGate!.clamp(0.0, 0.4);
-      }
-      if (message.liveUdpEnabled != null) {
-        liveUdpEnabled = message.liveUdpEnabled!;
-        if (liveUdpEnabled) {
-          await ensureSocket();
-        } else {
-          closeSocket();
-        }
       }
       if (running && fpsChanged) {
         startLoop();

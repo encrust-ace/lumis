@@ -65,7 +65,6 @@ class EngineTelemetry {
     this.gainMode = GainMode.auto,
     this.appliedGain = 1.0,
     this.targetCount = 0,
-    this.liveUdpEnabled = false,
   });
 
   final bool running;
@@ -91,7 +90,6 @@ class EngineTelemetry {
 
   /// Number of enabled DDP streaming targets receiving frames.
   final int targetCount;
-  final bool liveUdpEnabled;
 
   static EngineTelemetry idle() => EngineTelemetry(
         running: false,
@@ -126,7 +124,6 @@ final class ConfigureEngineCommand extends EngineCommand {
     this.effectMode,
     this.primaryColor,
     this.brightness,
-    this.liveUdpEnabled,
     this.targets,
     this.audioInputMode,
     this.gainMode,
@@ -138,7 +135,6 @@ final class ConfigureEngineCommand extends EngineCommand {
   final EffectMode? effectMode;
   final RgbColor? primaryColor;
   final int? brightness;
-  final bool? liveUdpEnabled;
   final List<StreamTarget>? targets;
   final AudioInputMode? audioInputMode;
   final GainMode? gainMode;

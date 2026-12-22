@@ -42,7 +42,6 @@ class RoomController extends ChangeNotifier {
   String _selectedRoomId = '';
   bool _loaded = false;
   bool _haReachable = false;
-  bool _liveUdpEnabled = false;
   int _targetFps = 45;
   EffectMode _activeEffect = EffectMode.spectrum;
   RgbColor _effectColor = const RgbColor(72, 180, 255);
@@ -60,7 +59,6 @@ class RoomController extends ChangeNotifier {
   String get selectedRoomId => _selectedRoomId;
   bool get isLoaded => _loaded;
   bool get haReachable => _haReachable;
-  bool get liveUdpEnabled => _liveUdpEnabled;
   int get targetFps => _targetFps;
   EffectMode get activeEffect => _activeEffect;
   RgbColor get effectColor => _effectColor;
@@ -126,7 +124,6 @@ class RoomController extends ChangeNotifier {
       effectMode: _activeEffect,
       primaryColor: _effectColor,
       brightness: _effectBrightness,
-      liveUdpEnabled: _liveUdpEnabled,
       targets: streamTargets,
       audioInputMode: _audioInputMode,
     );
@@ -448,12 +445,6 @@ class RoomController extends ChangeNotifier {
   void setEffectBrightness(int brightness) {
     _effectBrightness = brightness.clamp(0, 255);
     _engine.configure(brightness: _effectBrightness);
-    notifyListeners();
-  }
-
-  void setLiveUdpEnabled(bool enabled) {
-    _liveUdpEnabled = enabled;
-    _engine.configure(liveUdpEnabled: enabled, targets: streamTargets);
     notifyListeners();
   }
 

@@ -47,7 +47,6 @@ class LumisEngineController {
     EffectMode effectMode = EffectMode.spectrum,
     RgbColor primaryColor = const RgbColor(72, 180, 255),
     int brightness = 210,
-    bool liveUdpEnabled = false,
     List<StreamTarget> targets = const [],
     AudioInputMode audioInputMode = AudioInputMode.liveMic,
   }) async {
@@ -81,7 +80,6 @@ class LumisEngineController {
       effectMode: effectMode,
       primaryColor: primaryColor,
       brightness: brightness,
-      liveUdpEnabled: liveUdpEnabled,
       targets: targets,
       audioInputMode: audioInputMode,
     );
@@ -176,7 +174,6 @@ class LumisEngineController {
     EffectMode? effectMode,
     RgbColor? primaryColor,
     int? brightness,
-    bool? liveUdpEnabled,
     List<StreamTarget>? targets,
     AudioInputMode? audioInputMode,
     GainMode? gainMode,
@@ -202,7 +199,6 @@ class LumisEngineController {
         effectMode: effectMode,
         primaryColor: primaryColor,
         brightness: brightness,
-        liveUdpEnabled: liveUdpEnabled,
         targets: targets,
         audioInputMode: audioInputMode,
         gainMode: gainMode,

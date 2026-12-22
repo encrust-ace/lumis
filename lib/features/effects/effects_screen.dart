@@ -43,10 +43,7 @@ class EffectsScreen extends StatelessWidget {
     return ValueListenableBuilder<EngineTelemetry>(
       valueListenable: controller.engine.telemetry,
       builder: (context, telemetry, _) {
-        final sendingLive =
-            telemetry.running &&
-            controller.liveUdpEnabled &&
-            activeTargets.isNotEmpty;
+        final sendingLive = telemetry.running && activeTargets.isNotEmpty;
 
         return ListView(
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
@@ -119,11 +116,8 @@ class EffectsScreen extends StatelessWidget {
                                 'device${activeTargets.length == 1 ? '' : 's'}'
                           : activeTargets.isEmpty
                           ? 'No DDP target selected — preview only'
-                          : controller.liveUdpEnabled
-                          ? 'Ready for ${activeTargets.length} '
-                                'device${activeTargets.length == 1 ? '' : 's'} (press Start)'
-                          : 'Preview only · ${activeTargets.length} '
-                                'target${activeTargets.length == 1 ? '' : 's'} selected (live UDP off)',
+                          : 'Ready for ${activeTargets.length} '
+                                'device${activeTargets.length == 1 ? '' : 's'} — press Start',
                     ),
                     const SizedBox(height: 14),
                     _StripPreviewBar(rgb: telemetry.previewRgb),
@@ -453,18 +447,6 @@ class EffectsScreen extends StatelessWidget {
                           ),
                         ),
                       ],
-                    ),
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('Dispatch live UDP/DDP packets'),
-                      subtitle: const Text(
-                        'Disable to preview safely without hitting LAN strips',
-                      ),
-                      value: controller.liveUdpEnabled,
-                      onChanged: (v) {
-                        LumisHaptics.toggle();
-                        controller.setLiveUdpEnabled(v);
-                      },
                     ),
                   ],
                 ),
