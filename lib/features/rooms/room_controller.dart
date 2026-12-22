@@ -47,6 +47,9 @@ class RoomController extends ChangeNotifier {
   EffectMode _activeEffect = EffectMode.spectrum;
   RgbColor _effectColor = const RgbColor(72, 180, 255);
   int _effectBrightness = 210;
+  GainMode _gainMode = GainMode.auto;
+  double _manualGain = 1.0;
+  double _noiseGate = 0.05;
 
   List<RoomRecord> get rooms => _rooms;
   List<LightDevice> get devices => _devices;
@@ -59,6 +62,9 @@ class RoomController extends ChangeNotifier {
   EffectMode get activeEffect => _activeEffect;
   RgbColor get effectColor => _effectColor;
   int get effectBrightness => _effectBrightness;
+  GainMode get gainMode => _gainMode;
+  double get manualGain => _manualGain;
+  double get noiseGate => _noiseGate;
 
   LumisEngineController get engine => _engine;
 
@@ -118,6 +124,11 @@ class RoomController extends ChangeNotifier {
       brightness: _effectBrightness,
       liveUdpEnabled: _liveUdpEnabled,
       targets: streamTargets,
+    );
+    _engine.configure(
+      gainMode: _gainMode,
+      manualGain: _manualGain,
+      noiseGate: _noiseGate,
     );
 
     // Best-effort HA probe; never blocks rooms or controls.
@@ -376,6 +387,24 @@ class RoomController extends ChangeNotifier {
   void setLiveUdpEnabled(bool enabled) {
     _liveUdpEnabled = enabled;
     _engine.configure(liveUdpEnabled: enabled, targets: streamTargets);
+    notifyListeners();
+  }
+
+  void setGainMode(GainMode mode) {
+    _gainMode = mode;
+    _engine.configure(gainMode: mode);
+    notifyListeners();
+  }
+
+  void setManualGain(double gain) {
+    _manualGain = gain.clamp(0.2, 4.0);
+    _engine.configure(manualGain: _manualGain);
+    notifyListeners();
+  }
+
+  void setNoiseGate(double gate) {
+    _noiseGate = gate.clamp(0.0, 0.35);
+    _engine.configure(noiseGate: _noiseGate);
     notifyListeners();
   }
 

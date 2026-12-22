@@ -82,6 +82,9 @@ class LumisEngineController {
     int? brightness,
     bool? liveUdpEnabled,
     List<StreamTarget>? targets,
+    GainMode? gainMode,
+    double? manualGain,
+    double? noiseGate,
   }) {
     _workerPort?.send(
       ConfigureEngineCommand(
@@ -91,6 +94,9 @@ class LumisEngineController {
         brightness: brightness,
         liveUdpEnabled: liveUdpEnabled,
         targets: targets,
+        gainMode: gainMode,
+        manualGain: manualGain,
+        noiseGate: noiseGate,
       ),
     );
   }

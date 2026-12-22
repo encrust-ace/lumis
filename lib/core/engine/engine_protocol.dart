@@ -3,6 +3,20 @@ import 'dart:typed_data';
 import '../models/color.dart';
 import '../models/scene.dart';
 
+/// How audio input levels are normalized inside the DSP Isolate.
+enum GainMode {
+  /// Dynamically tracks peak energy and gently boosts quiet audio while
+  /// preventing loud drops from clipping to solid white.
+  auto('Auto (AGC)', 'Automatically adapts to quiet and loud tracks'),
+
+  /// Uses a fixed user-chosen multiplier and noise gate.
+  manual('Manual', 'Fixed sensitivity and noise gate');
+
+  const GainMode(this.label, this.description);
+  final String label;
+  final String description;
+}
+
 /// Immutable streaming target sent into the DSP Isolate.
 class StreamTarget {
   const StreamTarget({
@@ -19,7 +33,7 @@ class StreamTarget {
 }
 
 /// Telemetry emitted from the DSP Isolate back to the UI at a throttled rate
-/// (~10–15 Hz) so diagnostics and live preview never bog down widget trees.
+/// (~12 Hz) so diagnostics and live preview never bog down widget trees.
 class EngineTelemetry {
   const EngineTelemetry({
     required this.running,
@@ -33,6 +47,11 @@ class EngineTelemetry {
     required this.activeEffect,
     required this.previewRgb,
     required this.nativeDspLoaded,
+    this.audioSourceName = 'Synthetic Monitor (Test)',
+    this.gainMode = GainMode.auto,
+    this.appliedGain = 1.0,
+    this.targetCount = 0,
+    this.liveUdpEnabled = false,
   });
 
   final bool running;
@@ -49,6 +68,15 @@ class EngineTelemetry {
   final Uint8List previewRgb;
 
   final bool nativeDspLoaded;
+  final String audioSourceName;
+  final GainMode gainMode;
+
+  /// Current effective gain multiplier applied by AGC or manual setting.
+  final double appliedGain;
+
+  /// Number of enabled DDP streaming targets receiving frames.
+  final int targetCount;
+  final bool liveUdpEnabled;
 
   static EngineTelemetry idle() => EngineTelemetry(
         running: false,
@@ -85,6 +113,9 @@ final class ConfigureEngineCommand extends EngineCommand {
     this.brightness,
     this.liveUdpEnabled,
     this.targets,
+    this.gainMode,
+    this.manualGain,
+    this.noiseGate,
   });
 
   final int? targetFps;
@@ -93,6 +124,9 @@ final class ConfigureEngineCommand extends EngineCommand {
   final int? brightness;
   final bool? liveUdpEnabled;
   final List<StreamTarget>? targets;
+  final GainMode? gainMode;
+  final double? manualGain;
+  final double? noiseGate;
 }
 
 final class ShutdownEngineCommand extends EngineCommand {

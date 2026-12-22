@@ -6,8 +6,10 @@ import '../../app/theme.dart';
 import '../../core/engine/engine_protocol.dart';
 import '../../core/haptics/lumis_haptics.dart';
 import '../../core/models/color.dart';
+import '../../core/models/device.dart';
 import '../../core/models/scene.dart';
 import '../rooms/room_controller.dart';
+import '../rooms/rooms_screen.dart';
 
 const _effectColors = <RgbColor>[
   RgbColor(72, 180, 255),
@@ -22,19 +24,34 @@ class EffectsScreen extends StatelessWidget {
 
   final RoomController controller;
 
+  String _roomNameFor(String roomId) {
+    for (final r in controller.rooms) {
+      if (r.id == roomId) return r.name;
+    }
+    return 'Unassigned';
+  }
+
   @override
   Widget build(BuildContext context) {
-    final targets = controller.devices
+    final allDdpDevices = controller.devices
         .where((d) => d.capabilities.supportsDdp)
+        .toList(growable: false);
+    final activeTargets = allDdpDevices
+        .where((d) => d.streamingEnabled)
         .toList(growable: false);
 
     return ValueListenableBuilder<EngineTelemetry>(
       valueListenable: controller.engine.telemetry,
       builder: (context, telemetry, _) {
+        final sendingLive =
+            telemetry.running &&
+            controller.liveUdpEnabled &&
+            activeTargets.isNotEmpty;
+
         return ListView(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
           children: [
-            // Live LED strip preview rendered from Isolate telemetry
+            // 1. Live preview + crystal-clear target status
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(16),
@@ -42,30 +59,31 @@ class EffectsScreen extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Audio-Reactive Stream',
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .titleSmall
-                                  ?.copyWith(fontWeight: FontWeight.w600),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              telemetry.running
-                                  ? '${telemetry.actualFps.toStringAsFixed(1)} FPS · '
-                                      '${telemetry.packetsPerSecond.toStringAsFixed(0)} pkt/s'
-                                  : 'Idle · Synthetic source ready',
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .bodySmall
-                                  ?.copyWith(color: LumisTheme.textMuted),
-                            ),
-                          ],
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Audio-Reactive Stream',
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .titleSmall
+                                    ?.copyWith(fontWeight: FontWeight.w600),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                telemetry.running
+                                    ? '${telemetry.actualFps.toStringAsFixed(1)} FPS · '
+                                          '${telemetry.packetsPerSecond.toStringAsFixed(0)} pkt/s'
+                                    : 'Idle · preview ready',
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .bodySmall
+                                    ?.copyWith(color: LumisTheme.textMuted),
+                              ),
+                            ],
+                          ),
                         ),
                         FilledButton.tonalIcon(
                           onPressed: () {
@@ -84,7 +102,30 @@ class EffectsScreen extends StatelessWidget {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 12),
+                    _StatusBanner(
+                      color: sendingLive
+                          ? LumisTheme.okGreen
+                          : (activeTargets.isEmpty
+                                ? LumisTheme.warnAmber
+                                : LumisTheme.lanBlue),
+                      icon: sendingLive
+                          ? Icons.cast_connected
+                          : (activeTargets.isEmpty
+                                ? Icons.info_outline
+                                : Icons.visibility_outlined),
+                      label: sendingLive
+                          ? 'Streaming live DDP to ${activeTargets.length} '
+                                'device${activeTargets.length == 1 ? '' : 's'}'
+                          : activeTargets.isEmpty
+                          ? 'No DDP target selected — preview only'
+                          : controller.liveUdpEnabled
+                          ? 'Ready for ${activeTargets.length} '
+                                'device${activeTargets.length == 1 ? '' : 's'} (press Start)'
+                          : 'Preview only · ${activeTargets.length} '
+                                'target${activeTargets.length == 1 ? '' : 's'} selected (live UDP off)',
+                    ),
+                    const SizedBox(height: 14),
                     _StripPreviewBar(rgb: telemetry.previewRgb),
                     const SizedBox(height: 12),
                     Row(
@@ -100,7 +141,177 @@ class EffectsScreen extends StatelessWidget {
             ),
             const SizedBox(height: 16),
 
-            // Effect selector
+            // 2. Audio source & Auto Gain (AGC) / Manual Boost / Noise Gate
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Text(
+                          'AUDIO INPUT & GAIN',
+                          style: Theme.of(context).textTheme.labelSmall
+                              ?.copyWith(
+                                color: LumisTheme.textMuted,
+                                letterSpacing: 1.2,
+                              ),
+                        ),
+                        const Spacer(),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: LumisTheme.surfaceHigh,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: LumisTheme.border),
+                          ),
+                          child: Text(
+                            'Gain ${telemetry.appliedGain.toStringAsFixed(2)}×',
+                            style: Theme.of(context).textTheme.labelSmall
+                                ?.copyWith(
+                                  color: LumisTheme.accent,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        const Icon(
+                          Icons.graphic_eq,
+                          size: 18,
+                          color: LumisTheme.textMuted,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                telemetry.audioSourceName,
+                                style: Theme.of(context).textTheme.bodyMedium
+                                    ?.copyWith(fontWeight: FontWeight.w500),
+                              ),
+                              const Text(
+                                'Linux: PipeWire monitor planned · Android: optional mic mode',
+                                style: TextStyle(
+                                  color: LumisTheme.textMuted,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    SegmentedButton<GainMode>(
+                      showSelectedIcon: false,
+                      segments: const [
+                        ButtonSegment(
+                          value: GainMode.auto,
+                          icon: Icon(Icons.auto_fix_high, size: 16),
+                          label: Text('Auto Boost (AGC)'),
+                        ),
+                        ButtonSegment(
+                          value: GainMode.manual,
+                          icon: Icon(Icons.tune, size: 16),
+                          label: Text('Manual'),
+                        ),
+                      ],
+                      selected: {controller.gainMode},
+                      onSelectionChanged: (sel) {
+                        LumisHaptics.tick();
+                        controller.setGainMode(sel.first);
+                      },
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      controller.gainMode == GainMode.auto
+                          ? 'Recommended: automatically boosts quiet songs and keeps loud drops from clipping.'
+                          : 'Fixed sensitivity multiplier applied before effects render.',
+                      style: const TextStyle(
+                        color: LumisTheme.textMuted,
+                        fontSize: 12,
+                      ),
+                    ),
+                    if (controller.gainMode == GainMode.manual) ...[
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          const SizedBox(
+                            width: 84,
+                            child: Text(
+                              'Boost',
+                              style: TextStyle(
+                                color: LumisTheme.textMuted,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ),
+                          Expanded(
+                            child: Slider(
+                              value: controller.manualGain,
+                              min: 0.2,
+                              max: 4.0,
+                              onChanged: controller.setManualGain,
+                            ),
+                          ),
+                          SizedBox(
+                            width: 44,
+                            child: Text(
+                              '${controller.manualGain.toStringAsFixed(1)}×',
+                              textAlign: TextAlign.right,
+                              style: Theme.of(context).textTheme.labelSmall,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                    const SizedBox(height: 6),
+                    Row(
+                      children: [
+                        const SizedBox(
+                          width: 84,
+                          child: Text(
+                            'Noise gate',
+                            style: TextStyle(
+                              color: LumisTheme.textMuted,
+                              fontSize: 13,
+                            ),
+                          ),
+                        ),
+                        Expanded(
+                          child: Slider(
+                            value: controller.noiseGate,
+                            min: 0.0,
+                            max: 0.35,
+                            onChanged: controller.setNoiseGate,
+                          ),
+                        ),
+                        SizedBox(
+                          width: 44,
+                          child: Text(
+                            '${(controller.noiseGate * 100).round()}%',
+                            textAlign: TextAlign.right,
+                            style: Theme.of(context).textTheme.labelSmall,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+
+            // 3. Effect mode, color, FPS & live UDP toggle
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(16),
@@ -108,11 +319,11 @@ class EffectsScreen extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'EFFECT MODE',
+                      'EFFECT & PACING',
                       style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                            color: LumisTheme.textMuted,
-                            letterSpacing: 1.2,
-                          ),
+                        color: LumisTheme.textMuted,
+                        letterSpacing: 1.2,
+                      ),
                     ),
                     const SizedBox(height: 10),
                     Wrap(
@@ -137,9 +348,8 @@ class EffectsScreen extends StatelessWidget {
                       children: [
                         Text(
                           'Primary Color',
-                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                color: LumisTheme.textMuted,
-                              ),
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(color: LumisTheme.textMuted),
                         ),
                         const Spacer(),
                         for (final c in _effectColors) ...[
@@ -175,9 +385,7 @@ class EffectsScreen extends StatelessWidget {
                           width: 90,
                           child: Text(
                             'Target FPS',
-                            style: Theme.of(context)
-                                .textTheme
-                                .bodySmall
+                            style: Theme.of(context).textTheme.bodySmall
                                 ?.copyWith(color: LumisTheme.textMuted),
                           ),
                         ),
@@ -222,34 +430,123 @@ class EffectsScreen extends StatelessWidget {
             ),
             const SizedBox(height: 16),
 
-            // DDP targets
-            Text(
-              'DDP TARGETS',
-              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+            // 4. Target devices receiving this effect
+            Row(
+              children: [
+                Text(
+                  'TARGET DEVICES (${activeTargets.length}/${allDdpDevices.length})',
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
                     color: LumisTheme.textMuted,
                     letterSpacing: 1.2,
                   ),
+                ),
+              ],
             ),
             const SizedBox(height: 8),
-            for (final d in targets) ...[
-              Card(
-                child: CheckboxListTile(
-                  value: d.streamingEnabled,
-                  onChanged: (v) {
-                    LumisHaptics.toggle();
-                    controller.toggleStreamingForDevice(d.id, v ?? false);
-                  },
-                  title: Text(d.name),
-                  subtitle: Text(
-                    '${d.host}:${d.ddpPort} · ${d.capabilities.pixelCount} px',
+            if (allDdpDevices.isEmpty)
+              const Card(
+                child: Padding(
+                  padding: EdgeInsets.all(16),
+                  child: Text(
+                    'No DDP-capable strips added yet. Add a WLED device in Rooms to stream real-time effects to it (WiZ/ESPHome bulbs use static control only).',
+                    style: TextStyle(color: LumisTheme.textMuted, fontSize: 13),
                   ),
                 ),
-              ),
-              const SizedBox(height: 8),
-            ],
+              )
+            else
+              for (final d in allDdpDevices) ...[
+                _TargetDeviceCard(
+                  device: d,
+                  roomName: _roomNameFor(d.roomId),
+                  onToggle: (v) {
+                    LumisHaptics.toggle();
+                    controller.toggleStreamingForDevice(d.id, v);
+                  },
+                ),
+                const SizedBox(height: 8),
+              ],
           ],
         );
       },
+    );
+  }
+}
+
+class _StatusBanner extends StatelessWidget {
+  const _StatusBanner({
+    required this.color,
+    required this.icon,
+    required this.label,
+  });
+
+  final Color color;
+  final IconData icon;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: color.withValues(alpha: 0.35)),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, size: 16, color: color),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              label,
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                color: color,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TargetDeviceCard extends StatelessWidget {
+  const _TargetDeviceCard({
+    required this.device,
+    required this.roomName,
+    required this.onToggle,
+  });
+
+  final LightDevice device;
+  final String roomName;
+  final ValueChanged<bool> onToggle;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      child: SwitchListTile(
+        value: device.streamingEnabled,
+        onChanged: onToggle,
+        title: Text(device.name),
+        subtitle: Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(
+                '$roomName · ${device.host}:${device.ddpPort} · ${device.capabilities.pixelCount}px',
+              ),
+              ReachabilityBadge(
+                status: device.reachability,
+                rttMs: device.lastRttMs,
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

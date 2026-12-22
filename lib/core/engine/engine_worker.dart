@@ -7,6 +7,7 @@ import 'dart:typed_data';
 import '../drivers/ddp_packet.dart';
 import '../models/color.dart';
 import '../models/scene.dart';
+import 'audio_frame.dart';
 import 'audio_source.dart';
 import 'effects.dart';
 import 'engine_protocol.dart';
@@ -14,8 +15,9 @@ import 'native_dsp.dart';
 
 /// Top-level entry point for the dedicated DSP & UDP/DDP streaming Isolate.
 ///
-/// Guarantees strict isolation: all frame pacing, audio sampling, effect math,
-/// DDP packet fragmentation, and `RawDatagramSocket` sends stay off the UI thread.
+/// Guarantees strict isolation: all frame pacing, audio sampling, AGC/gain
+/// math, effect rendering, DDP fragmentation, and `RawDatagramSocket` sends
+/// stay off the UI thread.
 Future<void> engineWorkerMain(SendPort uiPort) async {
   final commandPort = ReceivePort();
   uiPort.send(commandPort.sendPort);
@@ -33,6 +35,12 @@ Future<void> engineWorkerMain(SendPort uiPort) async {
   int brightness = 210;
   List<StreamTarget> targets = const [];
 
+  GainMode gainMode = GainMode.auto;
+  double manualGain = 1.0;
+  double noiseGate = 0.05;
+  double agcPeak = 0.5;
+  double appliedGain = 1.0;
+
   RawDatagramSocket? udpSocket;
   Timer? tickTimer;
   final stopwatch = Stopwatch();
@@ -47,6 +55,37 @@ Future<void> engineWorkerMain(SendPort uiPort) async {
   const previewPixels = 48;
   final previewBuffer = Uint8List(previewPixels * 3);
   final Map<String, Uint8List> targetBuffers = {};
+
+  AudioMetrics processGain(AudioMetrics raw) {
+    final peak = math.max(raw.energy, raw.beat);
+    if (gainMode == GainMode.auto) {
+      // Fast attack, slow decay envelope follower targeting ~0.82 peak headroom.
+      if (peak > agcPeak) {
+        agcPeak = agcPeak + (peak - agcPeak) * 0.35;
+      } else {
+        agcPeak = math.max(0.18, agcPeak * 0.992);
+      }
+      appliedGain = (0.82 / agcPeak).clamp(0.4, 3.5);
+    } else {
+      appliedGain = manualGain.clamp(0.2, 4.0);
+    }
+
+    double apply(double v) {
+      final gated = v < noiseGate ? 0.0 : (v - noiseGate) / (1.0 - noiseGate);
+      return (gated * appliedGain).clamp(0.0, 1.0);
+    }
+
+    final bands = Float32List(raw.bands.length);
+    for (var i = 0; i < raw.bands.length; i++) {
+      bands[i] = apply(raw.bands[i]);
+    }
+    return AudioMetrics(
+      bands: bands,
+      energy: apply(raw.energy),
+      beat: apply(raw.beat),
+      timestampUs: raw.timestampUs,
+    );
+  }
 
   Future<void> ensureSocket() async {
     if (!liveUdpEnabled || udpSocket != null) return;
@@ -80,6 +119,11 @@ Future<void> engineWorkerMain(SendPort uiPort) async {
         activeEffect: activeEffect,
         previewRgb: Uint8List.fromList(previewBuffer),
         nativeDspLoaded: nativeDsp.isLoaded,
+        audioSourceName: audioSource.name,
+        gainMode: gainMode,
+        appliedGain: appliedGain,
+        targetCount: targets.length,
+        liveUdpEnabled: liveUdpEnabled,
       ),
     );
 
@@ -120,7 +164,8 @@ Future<void> engineWorkerMain(SendPort uiPort) async {
         lastTickUs = nowUs;
 
         final elapsedSeconds = nowUs / 1e6;
-        final audio = audioSource.sample(elapsedSeconds);
+        final rawAudio = audioSource.sample(elapsedSeconds);
+        final audio = processGain(rawAudio);
 
         renderer.render(
           mode: activeEffect,
@@ -199,6 +244,13 @@ Future<void> engineWorkerMain(SendPort uiPort) async {
       if (message.targets != null) {
         targets = message.targets!;
       }
+      if (message.gainMode != null) gainMode = message.gainMode!;
+      if (message.manualGain != null) {
+        manualGain = message.manualGain!.clamp(0.2, 4.0);
+      }
+      if (message.noiseGate != null) {
+        noiseGate = message.noiseGate!.clamp(0.0, 0.4);
+      }
       if (message.liveUdpEnabled != null) {
         liveUdpEnabled = message.liveUdpEnabled!;
         if (liveUdpEnabled) {
@@ -209,6 +261,8 @@ Future<void> engineWorkerMain(SendPort uiPort) async {
       }
       if (running && fpsChanged) {
         startLoop();
+      } else if (!running) {
+        sendTelemetry(0, 0, stopwatch.elapsedMicroseconds);
       }
     } else if (message is ShutdownEngineCommand) {
       stopLoop();
