@@ -3,12 +3,25 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Foreground Service Demo — Lumis</title>
+  <title>Demos — Lumis</title>
   <link rel="icon" type="image/png" href="logo.png" />
   <link rel="stylesheet" href="style.css" />
   <style>
+    .video-section {
+      margin-top: 28px;
+      padding-top: 24px;
+      border-top: 1px solid var(--border);
+    }
+    .video-section:first-of-type {
+      margin-top: 18px;
+      padding-top: 0;
+      border-top: none;
+    }
+    .video-section h2 {
+      margin: 0 0 6px;
+    }
     .video-wrap {
-      margin-top: 16px;
+      margin-top: 12px;
       border-radius: 12px;
       overflow: hidden;
       border: 1px solid var(--border);
@@ -39,21 +52,34 @@
     </nav>
 
     <article>
-      <h1>Foreground Service Demo</h1>
-      <p class="meta">App: <strong>Lumis</strong> (<code>uk.encrustace.lumis</code>) · <code>FOREGROUND_SERVICE_CONNECTED_DEVICE</code> &amp; <code>FOREGROUND_SERVICE_MICROPHONE</code></p>
-      <p>
-        Demonstrates user-initiated music-reactive LED streaming with live microphone FFT input,
-        continuous UDP/DDP data transfer to WLED lights over local Wi-Fi, the ongoing foreground
-        service notification (including in the background), and immediate stop cleanup.
-      </p>
+      <h1>Lumis Demos</h1>
+      <p class="meta">App: <strong>Lumis</strong> (<code>uk.encrustace.lumis</code>)</p>
 
-      <div class="video-wrap">
-        <video controls playsinline preload="metadata">
-          <source src="videos/foreground-service-demo.mp4" type="video/mp4" />
-          Your browser does not support inline video playback.
-          <a href="videos/foreground-service-demo.mp4">Download foreground-service-demo.mp4</a>.
-        </video>
-      </div>
+      <section class="video-section" id="foreground-service">
+        <h2>Foreground Service &amp; Live Mic Streaming</h2>
+        <p class="meta">
+          Permissions: <code>FOREGROUND_SERVICE_CONNECTED_DEVICE</code> &amp; <code>FOREGROUND_SERVICE_MICROPHONE</code>
+        </p>
+        <p>
+          Demonstrates user-initiated music-reactive LED streaming with live microphone FFT input,
+          continuous UDP/DDP data transfer to WLED lights over local Wi-Fi, the ongoing foreground
+          service notification in the background, and immediate cleanup on Stop.
+        </p>
+        <div class="video-wrap">
+          <video controls playsinline preload="metadata">
+            <source src="videos/foreground-service-demo.mp4" type="video/mp4" />
+            Your browser does not support inline video playback.
+            <a href="videos/foreground-service-demo.mp4">Download foreground-service-demo.mp4</a>.
+          </video>
+        </div>
+      </section>
+
+      <!--
+        To add another demo video later:
+        1. Drop the file into docs/videos/<name>.mp4
+        2. Duplicate the <section class="video-section" id="..."> block above
+           and link to it with https://encrust-ace.github.io/lumis/demo.html#<id>
+      -->
     </article>
 
     <footer>
