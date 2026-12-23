@@ -79,16 +79,23 @@ class MainActivity : FlutterActivity() {
                 "hasMicPermission" -> result.success(hasMicPermission())
                 "requestMicPermission" -> {
                     if (hasMicPermission()) {
+                        ensureNotificationPermission()
                         result.success(true)
                     } else if (pendingPermissionResult != null) {
                         result.success(false)
                     } else {
                         pendingPermissionResult = result
-                        ActivityCompat.requestPermissions(
-                            this,
-                            arrayOf(Manifest.permission.RECORD_AUDIO),
-                            reqRecordAudio,
-                        )
+                        val perms = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                            !hasNotificationPermission()
+                        ) {
+                            arrayOf(
+                                Manifest.permission.RECORD_AUDIO,
+                                Manifest.permission.POST_NOTIFICATIONS,
+                            )
+                        } else {
+                            arrayOf(Manifest.permission.RECORD_AUDIO)
+                        }
+                        ActivityCompat.requestPermissions(this, perms, reqRecordAudio)
                     }
                 }
                 "startMicCapture" -> {
@@ -104,6 +111,7 @@ class MainActivity : FlutterActivity() {
                     result.success(true)
                 }
                 "startStreamService" -> {
+                    ensureNotificationPermission()
                     val withMic = call.argument<Boolean>("withMic") ?: false
                     val intent = Intent(this, LumisStreamService::class.java).apply {
                         action = LumisStreamService.ACTION_START
@@ -147,6 +155,21 @@ class MainActivity : FlutterActivity() {
     private fun hasMicPermission(): Boolean =
         ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) ==
             PackageManager.PERMISSION_GRANTED
+
+    private fun hasNotificationPermission(): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
+
+    private fun ensureNotificationPermission() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasNotificationPermission()) {
+            ActivityCompat.requestPermissions(
+                this,
+                arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                4103,
+            )
+        }
+    }
 
     override fun onRequestPermissionsResult(
         requestCode: Int,
