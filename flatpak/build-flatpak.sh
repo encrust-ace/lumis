@@ -20,7 +20,10 @@ if ! command -v flatpak-builder >/dev/null 2>&1; then
 fi
 
 echo "3/3 Building Flatpak package..."
-flatpak-builder --user --install --install-deps-from=flathub --force-clean \
+if ! flatpak info org.gnome.Sdk//51 >/dev/null 2>&1; then
+  flatpak install -y flathub org.gnome.Sdk//51
+fi
+flatpak-builder --user --install --force-clean \
   build/flatpak-build \
   flatpak/uk.encrustace.lumis.yml
 
