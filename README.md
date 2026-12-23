@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/encrustace/lumis/releases"><img src="https://img.shields.io/badge/version-1.0.0-blue?style=flat-square" alt="Version 1.0.0" /></a>
+  <a href="https://github.com/encrust-ace/lumis/releases"><img src="https://img.shields.io/badge/version-1.0.0-blue?style=flat-square" alt="Version 1.0.0" /></a>
   <img src="https://img.shields.io/badge/platform-Linux%20%7C%20Android-informational?style=flat-square" alt="Platform: Linux | Android" />
   <img src="https://img.shields.io/badge/built%20with-Flutter-02569B?style=flat-square&logo=flutter&logoColor=white" alt="Built with Flutter" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green?style=flat-square" alt="License: MIT" /></a>
@@ -85,7 +85,7 @@ Until store listings are live, build locally using the steps below.
 
 ### Development
 ```bash
-git clone https://github.com/encrustace/lumis.git
+git clone https://github.com/encrust-ace/lumis.git
 cd lumis
 flutter pub get
 

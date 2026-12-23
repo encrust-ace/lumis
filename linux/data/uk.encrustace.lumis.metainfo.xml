@@ -27,7 +27,9 @@
 
   <launchable type="desktop-id">uk.encrustace.lumis.desktop</launchable>
 
-  <url type="homepage">https://github.com/encrustace/lumis</url>
+  <url type="homepage">https://encrust-ace.github.io/lumis/</url>
+  <url type="bugtracker">https://github.com/encrust-ace/lumis/issues</url>
+  <url type="vcs-browser">https://github.com/encrust-ace/lumis</url>
 
   <categories>
     <category>Utility</category>

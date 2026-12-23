@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Privacy Policy — Lumis</title>
+  <link rel="icon" type="image/png" href="logo.png" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="wrap">
+    <nav>
+      <a class="brand" href="index.html">
+        <img src="logo.png" alt="Lumis logo" />
+        <span>Lumis</span>
+      </a>
+      <div class="nav-links">
+        <a href="index.html">Home</a>
+        <a class="active" href="privacy.html">Privacy</a>
+        <a href="support.html">Support</a>
+        <a href="https://github.com/encrust-ace/lumis">GitHub</a>
+      </div>
+    </nav>
+
+    <article>
+      <h1>Privacy Policy</h1>
+      <p class="meta">App: <strong>Lumis</strong> (<code>uk.encrustace.lumis</code>) · Effective date: December 23, 2026</p>
+
+      <p>
+        Lumis is an open-source, offline-first lighting controller designed to run entirely on your
+        local network. We do not operate any cloud servers, user accounts, analytics, or advertising.
+      </p>
+
+      <h2>1. Data Collection &amp; Sharing</h2>
+      <p>
+        Lumis does <strong>not</strong> collect, store remotely, sell, or share any personal data or
+        usage analytics with the developer or any third party.
+      </p>
+
+      <h2>2. Microphone Access (<code>RECORD_AUDIO</code>)</h2>
+      <p>
+        On Android, microphone access is requested only when you explicitly start a music-reactive
+        LED effect. Audio samples are processed <strong>ephemerally in memory</strong> on your device
+        to compute FFT frequency bands and energy levels for LED visualization. Audio is never
+        recorded, written to disk, or transmitted over any network.
+      </p>
+      <p>
+        When you stop streaming or switch to a plain/ambient effect (such as Gradient Fade or Single
+        Color), microphone capture is stopped immediately.
+      </p>
+
+      <h2>3. Local Network &amp; Wi-Fi Permissions</h2>
+      <p>
+        Permissions such as <code>INTERNET</code>, <code>ACCESS_NETWORK_STATE</code>,
+        <code>ACCESS_WIFI_STATE</code>, and <code>CHANGE_WIFI_MULTICAST_STATE</code> are used
+        exclusively to discover and control lighting hardware on your local Wi-Fi network (WLED,
+        WiZ, ESPHome) and, when configured by you, to toggle Monitor Sync on your Linux desktop over
+        the same LAN.
+      </p>
+
+      <h2>4. Foreground Service &amp; Notifications</h2>
+      <p>
+        While real-time LED streaming is active on Android, Lumis runs a user-initiated foreground
+        service (<code>microphone</code> and/or <code>connectedDevice</code>) with a silent ongoing
+        notification (<code>POST_NOTIFICATIONS</code>) and holds a WakeLock / Wi-Fi lock so
+        streaming continues reliably while the screen is locked. Locks and notifications are released
+        immediately when you stop streaming.
+      </p>
+
+      <h2>5. Screen Capture (Linux Desktop Only)</h2>
+      <p>
+        On Linux, Monitor Backlight Sync uses your desktop environment's
+        <code>org.freedesktop.portal.ScreenCast</code> API with explicit user permission to sample
+        edge colors in memory and send them to your local LED strips. Captured frames are never
+        saved, recorded, or uploaded.
+      </p>
+
+      <h2>6. Local Storage &amp; Backups</h2>
+      <p>
+        Your rooms, devices, scenes, effect settings, and Monitor Sync preferences are stored solely
+        on your device. If you choose to export a JSON backup, sharing or storing that file is
+        completely under your control.
+      </p>
+
+      <h2>7. Children's Privacy</h2>
+      <p>
+        Lumis does not target children under 13 and collects no personal information from any user.
+      </p>
+
+      <h2>8. Changes to This Policy</h2>
+      <p>
+        Updates to this privacy policy will be published on this page and in the project's
+        <a href="https://github.com/encrust-ace/lumis">GitHub repository</a>.
+      </p>
+
+      <h2>9. Contact</h2>
+      <p>
+        If you have questions about this policy, please open an issue at
+        <a href="https://github.com/encrust-ace/lumis/issues">github.com/encrust-ace/lumis/issues</a>.
+      </p>
+    </article>
+
+    <footer>
+      <span>© 2026 Lumis (<code>uk.encrustace.lumis</code>) · MIT License</span>
+      <span>
+        <a href="index.html">Home</a> ·
+        <a href="support.html">Support</a> ·
+        <a href="https://github.com/encrust-ace/lumis">Source</a>
+      </span>
+    </footer>
+  </div>
+</body>
+</html>

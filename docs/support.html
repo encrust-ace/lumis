@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Support — Lumis</title>
+  <link rel="icon" type="image/png" href="logo.png" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="wrap">
+    <nav>
+      <a class="brand" href="index.html">
+        <img src="logo.png" alt="Lumis logo" />
+        <span>Lumis</span>
+      </a>
+      <div class="nav-links">
+        <a href="index.html">Home</a>
+        <a href="privacy.html">Privacy</a>
+        <a class="active" href="support.html">Support</a>
+        <a href="https://github.com/encrust-ace/lumis">GitHub</a>
+      </div>
+    </nav>
+
+    <article>
+      <h1>Support &amp; FAQ</h1>
+      <p class="meta">Need help with Lumis (<code>uk.encrustace.lumis</code>)?</p>
+
+      <p>
+        For bug reports, feature requests, or protocol compatibility issues, please open an issue on
+        <a href="https://github.com/encrust-ace/lumis/issues">GitHub Issues</a>.
+      </p>
+
+      <h2>Common Questions</h2>
+
+      <h3>My WLED or WiZ device isn't found by Scan LAN</h3>
+      <p>
+        Make sure your phone or PC is connected to the same local Wi-Fi subnet as your lights (not a
+        guest network or VPN). You can always add a device manually by its local IP address in
+        <strong>Rooms → +</strong>.
+      </p>
+
+      <h3>WLED effects stay frozen after stopping Monitor Sync</h3>
+      <p>
+        Make sure <strong>Release WLED live mode on stop</strong> is enabled inside Monitor Sync's
+        <strong>Sync tuning</strong> panel. You can also tap <strong>Refresh UDP</strong> or toggle
+        the light in <strong>Rooms</strong>.
+      </p>
+
+      <h3>Streaming stops when my Android screen locks</h3>
+      <p>
+        Check that notification permission is allowed (so the ongoing foreground service can run) and
+        set Lumis's battery usage to <strong>Unrestricted</strong> in your Android app settings.
+      </p>
+
+      <h3>How do I back up or transfer my setup to another device?</h3>
+      <p>
+        Open the <strong>System</strong> tab and tap <strong>Export JSON</strong> to copy a complete
+        backup (rooms, devices, effect settings, and Monitor Sync zones). On the new device, tap
+        <strong>Import JSON</strong> and choose <strong>Merge</strong> or <strong>Replace all</strong>.
+      </p>
+    </article>
+
+    <footer>
+      <span>© 2026 Lumis (<code>uk.encrustace.lumis</code>) · MIT License</span>
+      <span>
+        <a href="index.html">Home</a> ·
+        <a href="privacy.html">Privacy Policy</a> ·
+        <a href="https://github.com/encrust-ace/lumis">Source</a>
+      </span>
+    </footer>
+  </div>
+</body>
+</html>
