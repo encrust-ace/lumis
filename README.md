@@ -1,120 +1,160 @@
-# Lumis
+<p align="center">
+  <img src="linux/data/icons/hicolor/256x256/apps/uk.encrustace.lumis.png" width="96" height="96" alt="Lumis Logo" />
+</p>
 
-**Local-first lighting controller, LedFx-grade audio-reactive streamer, and native Wayland monitor backlight sync for Linux and Android.**
+<h1 align="center">Lumis</h1>
 
-App ID: `uk.encrustace.lumis`
+<p align="center">
+  <strong>Local-first lighting controller, audio-reactive LED streamer, and native Wayland monitor backlight sync for Linux and Android.</strong>
+</p>
 
-Lumis gives you direct LAN control over **WLED**, **WiZ**, and **ESPHome** lights with **zero internet, cloud, or Home Assistant dependency** — acting both as a real-time LED streaming engine and an instant offline fallback controller.
+<p align="center">
+  <a href="https://github.com/encrustace/lumis/releases"><img src="https://img.shields.io/badge/version-1.0.0-blue?style=flat-square" alt="Version 1.0.0" /></a>
+  <img src="https://img.shields.io/badge/platform-Linux%20%7C%20Android-informational?style=flat-square" alt="Platform: Linux | Android" />
+  <img src="https://img.shields.io/badge/built%20with-Flutter-02569B?style=flat-square&logo=flutter&logoColor=white" alt="Built with Flutter" />
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green?style=flat-square" alt="License: MIT" /></a>
+</p>
+
+<p align="center">
+  <a href="#features">Features</a> •
+  <a href="#supported-protocols">Protocols</a> •
+  <a href="#installation">Installation</a> •
+  <a href="#building-from-source">Building</a> •
+  <a href="#privacy">Privacy</a> •
+  <a href="#contributing">Contributing</a>
+</p>
 
 ---
+
+Lumis gives you direct LAN control over **WLED**, **WiZ**, and **ESPHome** lights with **zero cloud, account, or Home Assistant dependency**. It acts both as a real-time LED streaming engine (replacing Python scripts and heavy web UIs) and an instant offline fallback controller when your homelab is down.
 
 ## Features
 
-- **Direct LAN Control (no cloud required)**
-  - **WLED:** HTTP `/json/state` (power, brightness, RGB/CCT, live `/json/effects` list) + UDP/DDP v1 streaming on port `4048`.
-  - **WiZ:** Direct local UDP `:38899` (`getPilot` / `setPilot`), built-in 32-scene catalog, short timeouts (`500–1000 ms`), and per-device concurrency limiting.
-  - **ESPHome:** Optional local HTTP `web_server` fallback.
-  - **LAN Scanner:** Broadcast discovery for WiZ bulbs and bounded-concurrency HTTP `/json/info` probing for WLED strips, deduplicated by IP and MAC.
-- **Local-First Rooms & Backup**
-  - Create, rename, and delete rooms; add, edit, remove, and drag-and-drop lights between rooms.
-  - Atomic JSON persistence (Android `filesDir`, Linux `$XDG_DATA_HOME/lumis/`).
-  - Strict, atomic **JSON Export / Import** (`Merge` or `Replace all`) with schema, protocol, port, pixel-count, and room-reference validation.
-- **LedFx-Grade Effects Engine (Isolated Dart `Isolate`)**
-  - **Music-Reactive:** `Scroll`, `Energy`, `Wavelength`, `Power`, `Bars`, `Beat Pulse` — with **Auto Boost (AGC)**, **Manual Boost**, **Noise Gate**, asymmetric attack/release filtering, and separable Gaussian blur.
-  - **Plain / Ambient:** `Gradient Fade`, `Single Color`, `Off` (zero mic usage).
-  - Multi-stop gradient LUTs (`Blade`, `Rainbow`, `Fire / Rust`, `Dancefloor`, `Plasma`, `Sunset`, `Ocean`, `Jungle`, `Viridis`).
-  - **Android Live Mic:** Native `AudioRecord` + 256-pt FFT with automatic mic lifecycle and a foreground service (`LumisStreamService`) so streaming continues while the screen is locked.
-- **Native Linux Monitor Backlight Sync (Wayland / PipeWire)**
-  - Zero-Python C++ capture using `org.freedesktop.portal.ScreenCast` + PipeWire + GStreamer with `restore_token` persistence and clean `Session.Close()` on stop.
-  - **Multi-zone Sync:** Monitor perimeter (`Right / Top / Left / Bottom`), vertical stand lights, distant horizontal desk/wall strips (with dynamic burst shockwaves), and room ambient wash.
-  - Saturation-weighted color extraction, auto black-bar cropping, and hard scene-cut snapping.
-  - **LAN Remote Toggle:** Built-in HTTP API (`:41880`) lets your Android phone remotely toggle desktop Monitor Sync over the same Wi-Fi.
-- **Native Look & Feel**
-  - Follows OS light/dark mode and system accent colors live (**GNOME/KDE XDG Portal** on Linux, **Material You** on Android 12+).
-  - Restrained Pixel-style haptic feedback on Android.
+### Direct LAN Control
+- **WLED** — HTTP `/json/state` (power, brightness, RGB/CCT, live `/json/effects` list) and real-time UDP/DDP v1 streaming (`:4048`).
+- **WiZ** — Direct local UDP `:38899` (`getPilot` / `setPilot`), built-in 32-scene catalog, short timeouts, and per-device concurrency limiting.
+- **ESPHome** — Optional local HTTP `web_server` fallback.
+- **LAN Discovery** — WiZ UDP broadcast scanning and bounded-concurrency WLED `/json/info` probing, deduplicated by IP and MAC.
 
----
+### Rooms & Local-First Backup
+- Create, rename, and delete rooms; add, edit, remove, and drag-and-drop lights between rooms.
+- Atomic local JSON persistence (`filesDir` on Android, `$XDG_DATA_HOME/lumis/` on Linux).
+- Full **JSON Export / Import** (`Merge` or `Replace all`) covering rooms, devices, scenes, effect tuning, and Monitor Sync configs — with strict atomic validation before committing.
 
-## Distribution Targets
+### Audio-Reactive Effects (Isolated DSP Engine)
+- All frame pacing, effect math, smoothing, and UDP packetization run in a dedicated Dart `Isolate` (never on the UI thread).
+- **Music-Reactive:** `Scroll`, `Energy`, `Wavelength`, `Power`, `Bars`, `Beat Pulse` — with **Auto Boost (AGC)**, **Manual Boost**, **Noise Gate**, asymmetric attack/release filters, and separable Gaussian blur.
+- **Plain / Ambient:** `Gradient Fade`, `Single Color`, `Off` (microphone stays off).
+- Precomputed 256-entry gradient LUTs: `Blade`, `Rainbow`, `Fire / Rust`, `Dancefloor`, `Plasma`, `Sunset`, `Ocean`, `Jungle`, `Viridis`.
+- **Android Lock-Screen Streaming:** Native `AudioRecord` + 256-pt FFT with automatic mic lifecycle and a foreground service (`LumisStreamService`) so streaming continues while the screen is locked.
 
-| Platform | Target | Status |
-| --- | --- | --- |
-| **Linux (x86_64)** | **Flathub** (`flatpak/uk.encrustace.lumis.yml`) | Packaging & AppStream validated |
-| **Android** | **Google Play Store** (`uk.encrustace.lumis`) | APK / App Bundle ready |
+### Native Wayland Monitor Backlight Sync (Linux)
+- Built in C++ with `org.freedesktop.portal.ScreenCast`, PipeWire, and GStreamer — no Python runtime required.
+- Persists `restore_token` to skip repeated screen-share prompts, and cleanly calls `Session.Close()` on stop.
+- **Multi-Zone Sync:** Monitor perimeter (`Right / Top / Left / Bottom`), vertical stand lights, distant horizontal desk/wall strips (with dynamic burst shockwaves), and room ambient wash.
+- Saturation-weighted color extraction, auto black-bar cropping, and hard scene-cut snapping.
+- **Phone Remote Toggle:** Lightweight local HTTP API (`:41880`) lets Lumis on Android toggle desktop Monitor Sync over the same LAN.
 
----
+### Native OS Integration
+- Follows system light/dark mode and accent colors live (**XDG Desktop Portal** on GNOME/KDE/Wayland, **Material You** on Android 12+).
+- Restrained Pixel-style haptic feedback on Android.
+- Adaptive + monochrome themed launcher icons for Android (Pixel Launcher, Samsung One UI, etc.).
 
-## Repository Structure
+## Supported Protocols
 
-```text
-lib/
-├── app/                   # Adaptive light/dark theme, system portal bridge, app shell
-├── core/
-│   ├── drivers/           # LightDriver, DDP packetizer, WLED, WiZ, ESPHome, LAN scanner
-│   ├── engine/            # Isolate DSP worker, LedFx effects, gradients, Monitor Sync sampler, LAN remote
-│   ├── haptics/           # Pixel-style HapticFeedback helper
-│   └── models/            # Device, color, room, scene models
-├── data/registry/         # Atomic JSON registry store & canonical SQLite schema (schema.sql)
-└── features/
-    ├── rooms/             # Rooms tabs, drag-to-move, CRUD dialogs, device effects
-    ├── effects/           # Effects UI, live preview, Monitor Sync & remote toggle card
-    └── diagnostics/       # System hub: quick actions, live telemetry, JSON backup/restore
-linux/runner/              # Native C++ Wayland ScreenCast Portal + GStreamer + XDG theme portal
-android/app/src/main/      # Native Kotlin AudioRecord FFT, foreground service, Material You accent, adaptive+monochrome icons
-flatpak/                   # Flathub manifest, build script, submission notes
-native/                    # Optional Rust DSP crate stub (liblumis_dsp)
-test/                      # Unit and widget tests
-```
+| Protocol | Control | Real-Time Streaming | Discovery |
+| --- | --- | --- | --- |
+| **WLED** | HTTP `/json/state` | UDP/DDP v1 (`:4048`) | HTTP `/json/info` scan |
+| **WiZ** | UDP JSON (`:38899`) | Throttled UDP (`~8 Hz`) | UDP broadcast |
+| **ESPHome** | HTTP `web_server` | — | Manual IP / mDNS |
 
----
+## Installation
+
+- **Linux (Flatpak / Flathub):** Coming soon — manifest ready at [`flatpak/uk.encrustace.lumis.yml`](flatpak/uk.encrustace.lumis.yml).
+- **Android (Google Play):** Coming soon — App ID `uk.encrustace.lumis`.
+
+Until store listings are live, build locally using the steps below.
 
 ## Building from Source
 
 ### Prerequisites
-- Flutter SDK (`dart ^3.14.2`)
+- [Flutter SDK](https://docs.flutter.dev/get-started/install) (Dart `^3.14.2`)
 - **Linux:** `gtk3`, `gstreamer-1.0`, `gst-plugins-base`, `pipewire`, `gio-2.0`, `cmake`, `ninja`
 - **Flatpak:** `flatpak`, `flatpak-builder` (`org.gnome.Platform//51`, `org.gnome.Sdk//51`)
-- **Android:** Android SDK + JDK 17
+- **Android:** Android SDK, JDK 17
 
 ### Development
 ```bash
+git clone https://github.com/encrustace/lumis.git
+cd lumis
 flutter pub get
+
 flutter analyze
 flutter test
 
-# Run on Linux
+# Run on Linux desktop
 flutter run -d linux
 
-# Run on Android
+# Run on Android device or emulator
 flutter run -d android
 ```
 
-### Release Packages
+### Release Builds
 ```bash
 # Linux release bundle
 flutter build linux --release
 
-# Flatpak (validates desktop entry + AppStream, builds & installs locally)
+# Flatpak (validates desktop entry & AppStream, builds and installs locally)
 ./flatpak/build-flatpak.sh
 flatpak run uk.encrustace.lumis
 
-# Android APK / split APKs / Play Store App Bundle
+# Android APK
 flutter build apk --release
+
+# Android split APKs (smaller per-ABI files)
 flutter build apk --release --split-per-abi
+
+# Android App Bundle (Google Play)
 flutter build appbundle --release
 ```
 
-Convenience shortcuts are also defined under `scripts:` in [pubspec.yaml](pubspec.yaml) (compatible with `derry`).
+## Project Layout
 
----
+```text
+lib/
+├── app/                 # Adaptive theming, OS portal bridge, responsive shell
+├── core/
+│   ├── drivers/         # LightDriver, DDP framer, WLED, WiZ, ESPHome, LAN scanner
+│   ├── engine/          # DSP Isolate, LedFx effects, gradients, Monitor Sync sampler, LAN remote
+│   ├── haptics/         # Platform haptic feedback helper
+│   └── models/          # Color, device, room, and scene models
+├── data/registry/       # Atomic JSON store & canonical SQLite schema (schema.sql)
+└── features/
+    ├── rooms/           # Room tabs, drag-to-move, CRUD dialogs, device effects
+    ├── effects/         # Effects UI, strip preview, Monitor Sync & remote toggle
+    └── diagnostics/     # System hub: quick actions, telemetry, JSON backup/restore
+linux/runner/            # C++ Wayland ScreenCast Portal, GStreamer & XDG theme portal
+android/app/src/main/    # Kotlin AudioRecord FFT, foreground service, Material You & icons
+flatpak/                 # Flatpak/Flathub manifest and build script
+native/                  # Optional Rust DSP crate stub (liblumis_dsp)
+test/                    # Unit and widget tests
+```
 
-## Flathub & Play Store Checklist
+## Privacy
 
-- **Flathub:** See [flatpak/README.md](flatpak/README.md) (replace the local `dir` source in `flatpak/uk.encrustace.lumis.yml` with a tagged release tarball + `sha256`, add hosted screenshots to `linux/data/uk.encrustace.lumis.metainfo.xml`, and run `flatpak-builder-lint`).
-- **Google Play:** Configure release signing in `android/app/build.gradle.kts`, generate an `.aab` with `flutter build appbundle --release`, and include a privacy policy explaining local-only `RECORD_AUDIO` (never recorded or uploaded) and LAN network access.
+Lumis is **offline-first** and has no analytics, telemetry, or cloud backend:
+- **Microphone (`RECORD_AUDIO`):** Only activated when a music-reactive effect is running on Android. Audio is processed in memory via FFT and never recorded, saved, or uploaded.
+- **Local Network:** Used exclusively to communicate directly with lights and your desktop Lumis instance on your LAN.
 
----
+## Contributing
+
+Contributions, bug reports, and protocol improvements are welcome!
+1. Fork the repository and create a feature branch.
+2. Run `flutter analyze` and `flutter test` before opening a pull request.
+3. Keep network sockets, UDP pacing, and DSP math isolated from Flutter widget trees.
+
+See [`flatpak/README.md`](flatpak/README.md) for Flathub packaging and submission details.
 
 ## License
 
-MIT — see `LICENSE` (add before publishing on GitHub).
+Licensed under the [MIT License](LICENSE).

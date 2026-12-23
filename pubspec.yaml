@@ -1,5 +1,5 @@
 name: lumis
-description: "A new Flutter project."
+description: "Local-first lighting controller, audio-reactive LED streamer, and native Wayland monitor backlight sync."
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 version: 1.0.0+1
 
@@ -20,22 +20,6 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
-
-# Run & build commands (usable directly or via `derry`: `dart pub global activate derry`).
-scripts:
-  # Build packages
-  build:linux: flutter build linux --release
-  build:android:apk: flutter build apk --release
-  build:android:apk:split: flutter build apk --release --split-per-abi
-  build:android:aab: flutter build appbundle --release
-
-  # Native Rust DSP crate (optional)
-  native:build:linux: cargo build --release --manifest-path native/Cargo.toml
-
-  # Quality & maintenance
-  analyze: flutter analyze
-  test: flutter test
-  clean: flutter clean && flutter pub get
 
   # To add assets to your application, add an assets section, like this:
   # assets:
