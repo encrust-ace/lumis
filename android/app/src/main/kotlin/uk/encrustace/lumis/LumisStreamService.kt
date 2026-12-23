@@ -12,6 +12,7 @@ import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 
@@ -23,11 +24,12 @@ import androidx.core.app.ServiceCompat
  */
 class LumisStreamService : Service() {
     companion object {
+        private const val TAG = "LumisStreamService"
         const val ACTION_START = "uk.encrustace.lumis.action.START_STREAM"
         const val ACTION_STOP = "uk.encrustace.lumis.action.STOP_STREAM"
         const val EXTRA_WITH_MIC = "with_mic"
 
-        private const val CHANNEL_ID = "lumis_streaming"
+        private const val CHANNEL_ID = "lumis_streaming_v2"
         private const val NOTIFICATION_ID = 4201
     }
 
@@ -51,6 +53,7 @@ class LumisStreamService : Service() {
             }
             else -> {
                 val withMic = intent?.getBooleanExtra(EXTRA_WITH_MIC, false) ?: false
+                ensureChannel()
                 val notification = buildNotification(withMic)
                 val fgsType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                     var t = ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
@@ -61,7 +64,14 @@ class LumisStreamService : Service() {
                 } else {
                     0
                 }
-                ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, fgsType)
+                try {
+                    ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, fgsType)
+                    Log.d(TAG, "Foreground service started (withMic=$withMic, fgsType=$fgsType)")
+                } catch (e: Exception) {
+                    Log.e(TAG, "startForeground failed: ${e.message}", e)
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
                 acquireLocks()
                 return START_STICKY
             }
@@ -114,7 +124,7 @@ class LumisStreamService : Service() {
             val channel = NotificationChannel(
                 CHANNEL_ID,
                 "Lumis LED Stream",
-                NotificationManager.IMPORTANCE_LOW,
+                NotificationManager.IMPORTANCE_DEFAULT,
             ).apply {
                 description = "Keeps real-time LED streaming active while screen is locked"
                 setShowBadge(false)
@@ -148,8 +158,9 @@ class LumisStreamService : Service() {
             .setSmallIcon(R.drawable.ic_launcher_monochrome)
             .setOngoing(true)
             .setSilent(true)
+            .setOnlyAlertOnce(true)
             .setContentIntent(openPending)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .build()
     }

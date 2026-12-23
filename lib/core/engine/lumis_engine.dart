@@ -101,7 +101,6 @@ class LumisEngineController {
   Future<void> start() async {
     _running = true;
     await _syncMicWithEffect();
-    await _startForegroundService();
     _workerPort?.send(const StartEngineCommand());
   }
 

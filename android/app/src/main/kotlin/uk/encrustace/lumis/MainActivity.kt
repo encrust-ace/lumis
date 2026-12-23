@@ -31,6 +31,7 @@ class MainActivity : FlutterActivity() {
     private val reqRecordAudio = 4102
 
     private var pendingPermissionResult: MethodChannel.Result? = null
+    private var notificationPromptShown = false
     private var eventSink: EventChannel.EventSink? = null
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -111,7 +112,6 @@ class MainActivity : FlutterActivity() {
                     result.success(true)
                 }
                 "startStreamService" -> {
-                    ensureNotificationPermission()
                     val withMic = call.argument<Boolean>("withMic") ?: false
                     val intent = Intent(this, LumisStreamService::class.java).apply {
                         action = LumisStreamService.ACTION_START
@@ -119,8 +119,10 @@ class MainActivity : FlutterActivity() {
                     }
                     try {
                         ContextCompat.startForegroundService(this, intent)
+                        android.util.Log.d("LumisStreamService", "startForegroundService dispatched (withMic=$withMic)")
                         result.success(true)
                     } catch (e: Exception) {
+                        android.util.Log.e("LumisStreamService", "startForegroundService failed: ${e.message}", e)
                         result.error("FGS_FAILED", e.message, null)
                     }
                 }
@@ -162,7 +164,12 @@ class MainActivity : FlutterActivity() {
             PackageManager.PERMISSION_GRANTED
 
     private fun ensureNotificationPermission() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasNotificationPermission()) {
+        if (notificationPromptShown) return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            !hasNotificationPermission() &&
+            pendingPermissionResult == null
+        ) {
+            notificationPromptShown = true
             ActivityCompat.requestPermissions(
                 this,
                 arrayOf(Manifest.permission.POST_NOTIFICATIONS),
