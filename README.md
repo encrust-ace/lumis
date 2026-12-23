@@ -12,6 +12,7 @@
   <a href="https://github.com/encrust-ace/lumis/releases"><img src="https://img.shields.io/badge/version-1.0.0-blue?style=flat-square" alt="Version 1.0.0" /></a>
   <img src="https://img.shields.io/badge/platform-Linux%20%7C%20Android-informational?style=flat-square" alt="Platform: Linux | Android" />
   <img src="https://img.shields.io/badge/built%20with-Flutter-02569B?style=flat-square&logo=flutter&logoColor=white" alt="Built with Flutter" />
+  <a href="https://play.google.com/store/apps/details?id=uk.encrustace.lumis"><img src="https://img.shields.io/badge/Google%20Play-Lumis-34A853?style=flat-square&logo=googleplay&logoColor=white" alt="Get it on Google Play" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green?style=flat-square" alt="License: MIT" /></a>
 </p>
 
@@ -70,8 +71,8 @@ Lumis gives you direct LAN control over **WLED**, **WiZ**, and **ESPHome** light
 
 ## Installation
 
+- **Android (Google Play):** [Get Lumis on Google Play](https://play.google.com/store/apps/details?id=uk.encrustace.lumis) (`uk.encrustace.lumis`).
 - **Linux (Flatpak / Flathub):** Coming soon — manifest ready at [`flatpak/uk.encrustace.lumis.yml`](flatpak/uk.encrustace.lumis.yml).
-- **Android (Google Play):** Coming soon — App ID `uk.encrustace.lumis`.
 
 Until store listings are live, build locally using the steps below.
 
