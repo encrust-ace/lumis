@@ -27,7 +27,27 @@
 
 ---
 
+<p align="center">
+  <img src="docs/images/feature-graphic-1024x500.png" width="100%" alt="Lumis — Local-first WLED, WiZ & ESPHome control" />
+</p>
+
 Lumis gives you direct LAN control over **WLED**, **WiZ**, and **ESPHome** lights with **zero cloud, account, or Home Assistant dependency**. It acts both as a real-time LED streaming engine (replacing Python scripts and heavy web UIs) and an instant offline fallback controller when your homelab is down.
+
+## Screenshots
+
+### Linux Desktop (Wayland / PipeWire)
+| Live Monitor Backlight Sync | Rooms & Direct LAN Control |
+| :---: | :---: |
+| <img src="docs/images/effects-4.png" alt="Live Monitor Backlight Sync" /> | <img src="docs/images/rooms.png" alt="Rooms view" /> |
+| **Perimeter & Sync Tuning** | **Audio-Reactive & Auto Boost (AGC)** |
+| <img src="docs/images/effects-2.png" alt="Sync tuning" /> | <img src="docs/images/effects-3.png" alt="Audio gain & targets" /> |
+| **System Hub & Telemetry** | **LAN Auto-Discovery** |
+| <img src="docs/images/system.png" alt="System hub" /> | <img src="docs/images/scan-devices.png" alt="Scan LAN" /> |
+
+### Android
+| Rooms | Music-Reactive | Sync Remote | System Hub |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/images/screenshot-1-rooms.png" alt="Android Rooms" /> | <img src="docs/images/screenshot-2-effects.png" alt="Android Effects" /> | <img src="docs/images/screenshot-3-monitor-sync.png" alt="Android Monitor Sync Remote" /> | <img src="docs/images/screenshot-4-system.png" alt="Android System Hub" /> |
 
 ## Features
 
