@@ -106,7 +106,7 @@ class LanScanner {
       LanScanProgress(
         stage: targets.isEmpty
             ? 'No local IPv4 subnet found'
-            : 'Scanning WLED strips (${targets.length} hosts)...',
+            : 'Scanning WLED & ESPHome (${targets.length} hosts)...',
         completed: done,
         total: totalWork,
         found: discovered.values.toList(growable: false),
@@ -121,20 +121,20 @@ class LanScanner {
           final index = cursor++;
           if (index >= targets.length) break;
           final ip = targets[index];
-          final wled = await _probeWled(
+          final found = await _probeWledOrEspHome(
             client: client,
             host: ip,
             defaultRoomId: defaultRoomId,
             timeout: wledHttpTimeout,
           );
-          if (wled != null) {
-            addCandidate(wled);
+          if (found != null) {
+            addCandidate(found);
           }
           done++;
-          if (done % 8 == 0 || done == totalWork || wled != null) {
+          if (done % 8 == 0 || done == totalWork || found != null) {
             onProgress?.call(
               LanScanProgress(
-                stage: 'Scanning WLED strips ($done/$totalWork)...',
+                stage: 'Scanning WLED & ESPHome ($done/$totalWork)...',
                 completed: done,
                 total: totalWork,
                 found: discovered.values.toList(growable: false),
@@ -280,7 +280,90 @@ class LanScanner {
     return results.values.toList(growable: false);
   }
 
-  Future<LightDevice?> _probeWled({
+  /// Detects an ESPHome `web_server:` HTML landing page and returns its
+  /// friendly device name (or `null` if the HTML is not ESPHome).
+  static String? parseEspHomeName(String html) {
+    final lower = html.toLowerCase();
+    final looksLikeEspHome = lower.contains('<esp-app') ||
+        lower.contains('esphome-webserver') ||
+        lower.contains('esphome.io');
+    if (!looksLikeEspHome) return null;
+
+    final match = RegExp(
+      r'<title[^>]*>(.*?)</title>',
+      caseSensitive: false,
+      dotAll: true,
+    ).firstMatch(html);
+    final title = match?.group(1)?.trim();
+    if (title != null &&
+        title.isNotEmpty &&
+        title.toLowerCase() != 'esphome' &&
+        title.toLowerCase() != 'esphome web') {
+      return title;
+    }
+    return 'ESPHome Node';
+  }
+
+  /// Parses an initial ESPHome `GET /events` SSE snapshot and returns the first
+  /// discovered light entity's `(entityId, friendlyName)` — or `null` if the
+  /// node exposes no `light-` entities (e.g. sensor/plug only).
+  static (String id, String name)? parseEspHomeLightFromEvents(
+    String sseText, {
+    String? fallbackName,
+  }) {
+    String? pingTitle;
+    String? firstLightId;
+    String? firstLightName;
+
+    for (final rawLine in sseText.split('\n')) {
+      final line = rawLine.trim();
+      if (!line.startsWith('data:')) continue;
+      final payload = line.substring(5).trim();
+      if (!payload.startsWith('{')) continue;
+      try {
+        final json = jsonDecode(payload);
+        if (json is! Map<String, dynamic>) continue;
+        final title = json['title'];
+        if (title is String && title.trim().isNotEmpty) {
+          pingTitle = title.trim();
+        }
+        final id = json['id'];
+        final domain = json['domain'];
+        String? lightSlug;
+        if (id is String && id.startsWith('light/')) {
+          lightSlug = id.substring('light/'.length);
+        } else if (id is String && id.startsWith('light-')) {
+          lightSlug = id.substring('light-'.length);
+        } else if (domain == 'light' && id is String && id.isNotEmpty) {
+          lightSlug = id;
+        }
+        if (lightSlug != null && lightSlug.isNotEmpty) {
+          firstLightId ??= lightSlug;
+          final name = json['name'];
+          if (name is String && name.trim().isNotEmpty) {
+            firstLightName ??= name.trim();
+          }
+        }
+      } catch (_) {
+        // Ignore partial trailing SSE JSON line.
+      }
+    }
+
+    if (firstLightId == null) return null;
+    final lowerLight = firstLightName?.toLowerCase() ?? '';
+    final nodeTitle = pingTitle ??
+        (fallbackName != null && fallbackName != 'ESPHome Node'
+            ? fallbackName
+            : null);
+    final resolvedName = (firstLightName != null &&
+            lowerLight != 'light' &&
+            lowerLight != 'led')
+        ? firstLightName
+        : (nodeTitle ?? firstLightName ?? firstLightId);
+    return (firstLightId, resolvedName);
+  }
+
+  Future<LightDevice?> _probeWledOrEspHome({
     required HttpClient client,
     required String host,
     required String defaultRoomId,
@@ -290,49 +373,168 @@ class LanScanner {
     try {
       final uri = Uri(scheme: 'http', host: host, port: 80, path: '/json/info');
       final req = await client.getUrl(uri).timeout(timeout);
+      req.persistentConnection = false;
+      final res = await req.close().timeout(timeout);
+      if (res.statusCode == 200) {
+        final body = await res.transform(utf8.decoder).join().timeout(timeout);
+        sw.stop();
+        try {
+          final json = jsonDecode(body);
+          if (json is Map<String, dynamic> &&
+              json.containsKey('leds') &&
+              json.containsKey('ver')) {
+            final leds = json['leds'];
+            final count = (leds is Map && leds['count'] is num)
+                ? (leds['count'] as num).toInt().clamp(1, 5000)
+                : 60;
+            final name = (json['name'] as String?)?.trim();
+            final mac = json['mac'] as String?;
+            final id =
+                'wled_${(mac ?? host).replaceAll(RegExp(r'[^a-zA-Z0-9]'), '_').toLowerCase()}';
+
+            return LightDevice(
+              id: id,
+              name: (name != null && name.isNotEmpty) ? name : 'WLED ($host)',
+              roomId: defaultRoomId,
+              protocol: LightProtocol.wled,
+              host: host,
+              port: 80,
+              macAddress: mac,
+              reachability: ReachabilityStatus.lanOnly,
+              lastRttMs: sw.elapsedMilliseconds,
+              lastSeenAt: DateTime.now(),
+              streamingEnabled: true,
+              capabilities: DeviceCapabilities(
+                supportsRgb: true,
+                supportsCct: false,
+                supportsEffects: true,
+                supportsDdp: true,
+                pixelCount: count,
+              ),
+              state: const LightState(isOn: true, brightness: 180),
+            );
+          }
+        } catch (_) {
+          // Not WLED JSON — fall through to ESPHome check below.
+        }
+      } else {
+        await res.drain<void>();
+      }
+
+      // Host responded on port 80, so check if it's an ESPHome `web_server`.
+      return await _probeEspHome(
+        client: client,
+        host: host,
+        defaultRoomId: defaultRoomId,
+        timeout: timeout,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<LightDevice?> _probeEspHome({
+    required HttpClient client,
+    required String host,
+    required String defaultRoomId,
+    required Duration timeout,
+  }) async {
+    final sw = Stopwatch()..start();
+    try {
+      final uri = Uri(scheme: 'http', host: host, port: 80, path: '/');
+      final req = await client.getUrl(uri).timeout(timeout);
+      req.persistentConnection = false;
       final res = await req.close().timeout(timeout);
       if (res.statusCode != 200) {
         await res.drain<void>();
         return null;
       }
       final body = await res.transform(utf8.decoder).join().timeout(timeout);
-      sw.stop();
-      final json = jsonDecode(body);
-      if (json is! Map<String, dynamic>) return null;
-      // WLED `/json/info` always includes `ver` and `leds`.
-      if (!json.containsKey('leds') || !json.containsKey('ver')) return null;
+      final htmlName = parseEspHomeName(body);
+      if (htmlName == null) return null;
 
-      final leds = json['leds'];
-      final count = (leds is Map && leds['count'] is num)
-          ? (leds['count'] as num).toInt().clamp(1, 5000)
-          : 60;
-      final name = (json['name'] as String?)?.trim();
-      final mac = json['mac'] as String?;
-      final id = 'wled_${(mac ?? host).replaceAll(RegExp(r'[^a-zA-Z0-9]'), '_').toLowerCase()}';
+      // Read a brief burst from ESPHome's SSE `/events` stream to verify that
+      // the node actually has a `light` entity and to grab its friendly name.
+      // ESP8266 needs ~1s after the previous TCP connections close.
+      final sse = await _readEspHomeEventsSnippet(
+        client,
+        host,
+        window: const Duration(milliseconds: 1200),
+      );
+      final light = sse == null
+          ? null
+          : parseEspHomeLightFromEvents(sse, fallbackName: htmlName);
+      if (light == null) return null;
+
+      sw.stop();
+      final (lightSlug, friendlyName) = light;
+      final id =
+          'esphome_${host.replaceAll(RegExp(r'[^a-zA-Z0-9]'), '_')}_$lightSlug'
+              .replaceAll(RegExp(r'[^a-zA-Z0-9_]'), '_')
+              .toLowerCase();
 
       return LightDevice(
         id: id,
-        name: (name != null && name.isNotEmpty) ? name : 'WLED ($host)',
+        name: friendlyName,
         roomId: defaultRoomId,
-        protocol: LightProtocol.wled,
+        protocol: LightProtocol.esphome,
         host: host,
         port: 80,
-        macAddress: mac,
+        // Preserve exact case-sensitive ESPHome REST path (e.g. `light/Light`).
+        mdnsName: 'light/$lightSlug',
         reachability: ReachabilityStatus.lanOnly,
         lastRttMs: sw.elapsedMilliseconds,
         lastSeenAt: DateTime.now(),
-        streamingEnabled: true,
-        capabilities: DeviceCapabilities(
+        capabilities: const DeviceCapabilities(
           supportsRgb: true,
-          supportsCct: false,
-          supportsEffects: true,
-          supportsDdp: true,
-          pixelCount: count,
+          supportsCct: true,
+          pixelCount: 1,
         ),
-        state: const LightState(isOn: true, brightness: 180),
+        state: const LightState(isOn: false, brightness: 180),
       );
     } catch (_) {
       return null;
+    }
+  }
+
+  Future<String?> _readEspHomeEventsSnippet(
+    HttpClient client,
+    String host, {
+    Duration window = const Duration(milliseconds: 1200),
+  }) async {
+    final buf = StringBuffer();
+    StreamSubscription<String>? sub;
+    try {
+      final uri = Uri(scheme: 'http', host: host, port: 80, path: '/events');
+      final req = await client.getUrl(uri).timeout(window);
+      req.persistentConnection = false;
+      final res = await req.close().timeout(window);
+      if (res.statusCode != 200) {
+        await res.drain<void>();
+        return null;
+      }
+
+      final done = Completer<void>();
+      sub = res.transform(utf8.decoder).listen(
+        (chunk) {
+          buf.write(chunk);
+          if (buf.length > 16384 && !done.isCompleted) {
+            done.complete();
+          }
+        },
+        onError: (_) {
+          if (!done.isCompleted) done.complete();
+        },
+        onDone: () {
+          if (!done.isCompleted) done.complete();
+        },
+      );
+      await done.future.timeout(window, onTimeout: () {});
+      return buf.toString();
+    } catch (_) {
+      return buf.isEmpty ? null : buf.toString();
+    } finally {
+      await sub?.cancel();
     }
   }
 }

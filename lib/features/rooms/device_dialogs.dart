@@ -515,7 +515,8 @@ class _ScanLanDialogState extends State<_ScanLanDialog> {
             const SizedBox(height: 16),
             if (_found.isEmpty && !_scanning)
               Text(
-                'You can also add WLED, WiZ, or ESPHome devices manually by IP.',
+                'You can also add WLED, WiZ, or ESPHome devices manually by IP. '
+                'ESPHome auto-scan requires web_server: with a light entity.',
                 style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 13),
               )
             else

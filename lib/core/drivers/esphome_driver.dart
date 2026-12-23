@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import '../models/color.dart';
 import '../models/device.dart';
 import 'light_driver.dart';
 
@@ -19,6 +20,16 @@ class EspHomeDriver extends LightDriver {
   LightProtocol get protocol => LightProtocol.esphome;
 
   String _entityPath(LightDevice device) {
+    // Preserve exact case-sensitive REST path stored by scanner (e.g. `light/Light`).
+    final storedPath = device.mdnsName;
+    if (storedPath != null && storedPath.startsWith('light/')) {
+      return '/$storedPath';
+    }
+    final discovered = RegExp(r'^esphome_\d+_\d+_\d+_\d+_(.+)$')
+        .firstMatch(device.id);
+    if (discovered != null) {
+      return '/light/${discovered.group(1)}';
+    }
     final slug = device.id.replaceAll('_', '-');
     return '/light/$slug';
   }
@@ -26,7 +37,7 @@ class EspHomeDriver extends LightDriver {
   @override
   Future<DriverResult<LightState>> fetchState(
     LightDevice device, {
-    Duration timeout = const Duration(milliseconds: 700),
+    Duration timeout = const Duration(milliseconds: 1500),
   }) async {
     final sw = Stopwatch()..start();
     try {
@@ -37,6 +48,7 @@ class EspHomeDriver extends LightDriver {
         path: _entityPath(device),
       );
       final req = await _httpClient.getUrl(uri).timeout(timeout);
+      req.persistentConnection = false;
       final res = await req.close().timeout(timeout);
       final body = await res.transform(utf8.decoder).join().timeout(timeout);
       sw.stop();
@@ -54,11 +66,24 @@ class EspHomeDriver extends LightDriver {
       final bri =
           (json['brightness'] as num?)?.toInt().clamp(0, 255) ??
               device.state.brightness;
+      var color = device.state.color;
+      final col = json['color'];
+      if (col is Map<String, dynamic> &&
+          col['r'] is num &&
+          col['g'] is num &&
+          col['b'] is num) {
+        color = RgbColor(
+          (col['r'] as num).toInt().clamp(0, 255),
+          (col['g'] as num).toInt().clamp(0, 255),
+          (col['b'] as num).toInt().clamp(0, 255),
+        );
+      }
 
       return DriverResult.success(
         device.state.copyWith(
           isOn: isOn,
           brightness: bri,
+          color: color,
           updatedAt: DateTime.now(),
         ),
         rttMs: sw.elapsedMilliseconds,
@@ -89,7 +114,7 @@ class EspHomeDriver extends LightDriver {
   Future<DriverResult<LightState>> applyCommand(
     LightDevice device,
     LightCommand command, {
-    Duration timeout = const Duration(milliseconds: 700),
+    Duration timeout = const Duration(milliseconds: 1500),
   }) async {
     final sw = Stopwatch()..start();
     try {
@@ -111,6 +136,7 @@ class EspHomeDriver extends LightDriver {
         queryParameters: query.isEmpty ? null : query,
       );
       final req = await _httpClient.postUrl(uri).timeout(timeout);
+      req.persistentConnection = false;
       final res = await req.close().timeout(timeout);
       await res.drain<void>().timeout(timeout);
       sw.stop();

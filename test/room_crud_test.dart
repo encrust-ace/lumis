@@ -243,4 +243,52 @@ void main() {
     await restored.engine.dispose();
     await restored.dispose();
   });
+
+  test('LanScanner.parseEspHomeName detects ESPHome web_server pages', () {
+    expect(
+      LanScanner.parseEspHomeName(
+        '<!DOCTYPE html><html><head><title>Hall Uplight</title></head><body><esp-app></esp-app></body></html>',
+      ),
+      'Hall Uplight',
+    );
+    expect(
+      LanScanner.parseEspHomeName('<html><title>Router</title></html>'),
+      isNull,
+    );
+  });
+
+  test('LanScanner.parseEspHomeLightFromEvents filters to light entities', () {
+    const sensorOnly = '''
+event: ping
+data: {"title":"Temp Node","comment":""}
+event: state
+data: {"id":"sensor-temperature","name":"Room Temp","value":24.5}
+''';
+    expect(LanScanner.parseEspHomeLightFromEvents(sensorOnly), isNull);
+
+    const withLight = '''
+event: ping
+data: {"title":"Bedroom Node"}
+event: state
+data: {"id":"sensor-rssi","name":"WiFi Signal","value":-52}
+event: state
+data: {"id":"light-bedside_strip","name":"Bedside Strip","state":"ON"}
+''';
+    final parsed = LanScanner.parseEspHomeLightFromEvents(withLight);
+    expect(parsed, isNotNull);
+    expect(parsed!.$1, 'bedside_strip');
+    expect(parsed.$2, 'Bedside Strip');
+
+    // Modern ESPHome v2/v3 format: "id":"light/Light", "domain":"light"
+    const modernCerebro = '''
+event: ping
+data: {"title":"Cerebro","comment":"","ota":true,"log":true,"lang":"en","uptime":33515}
+event: state
+data: {"id":"light/Light","domain":"light","name":"Light","state":"OFF","brightness":255,"color":{"r":255,"g":255,"b":255}}
+''';
+    final cerebro = LanScanner.parseEspHomeLightFromEvents(modernCerebro);
+    expect(cerebro, isNotNull);
+    expect(cerebro!.$1, 'Light');
+    expect(cerebro.$2, 'Cerebro');
+  });
 }

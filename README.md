@@ -54,8 +54,8 @@ Lumis gives you direct LAN control over **WLED**, **WiZ**, and **ESPHome** light
 ### Direct LAN Control
 - **WLED** — HTTP `/json/state` (power, brightness, RGB/CCT, live `/json/effects` list) and real-time UDP/DDP v1 streaming (`:4048`).
 - **WiZ** — Direct local UDP `:38899` (`getPilot` / `setPilot`), built-in 32-scene catalog, short timeouts, and per-device concurrency limiting.
-- **ESPHome** — Optional local HTTP `web_server` fallback.
-- **LAN Discovery** — WiZ UDP broadcast scanning and bounded-concurrency WLED `/json/info` probing, deduplicated by IP and MAC.
+- **ESPHome** — Optional local HTTP `web_server` fallback (requires `web_server:` enabled in ESPHome YAML).
+- **LAN Discovery** — WiZ UDP broadcast scanning and bounded-concurrency HTTP probing for WLED (`/json/info`) and ESPHome (`web_server:` on port `80`), deduplicated by IP and MAC.
 
 ### Rooms & Local-First Backup
 - Create, rename, and delete rooms; add, edit, remove, and drag-and-drop lights between rooms.
@@ -87,7 +87,7 @@ Lumis gives you direct LAN control over **WLED**, **WiZ**, and **ESPHome** light
 | --- | --- | --- | --- |
 | **WLED** | HTTP `/json/state` | UDP/DDP v1 (`:4048`) | HTTP `/json/info` scan |
 | **WiZ** | UDP JSON (`:38899`) | Throttled UDP (`~8 Hz`) | UDP broadcast |
-| **ESPHome** | HTTP `web_server` | — | Manual IP / mDNS |
+| **ESPHome** | HTTP `web_server` | — | HTTP scan (`web_server:` required) |
 
 ## Installation
 
