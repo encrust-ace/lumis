@@ -7,7 +7,9 @@
 #include <unistd.h>
 
 #include <atomic>
+#include <cstdlib>
 #include <cstring>
+#include <fstream>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -21,6 +23,41 @@ constexpr char kPortalBus[] = "org.freedesktop.portal.Desktop";
 constexpr char kPortalPath[] = "/org/freedesktop/portal/desktop";
 constexpr char kRequestIface[] = "org.freedesktop.portal.Request";
 constexpr char kCastIface[] = "org.freedesktop.portal.ScreenCast";
+
+std::string restore_token_path() {
+  const char* xdg = std::getenv("XDG_DATA_HOME");
+  std::string base;
+  if (xdg != nullptr && xdg[0] != '\0') {
+    base = std::string(xdg) + "/lumis";
+  } else {
+    const char* home = std::getenv("HOME");
+    if (home == nullptr || home[0] == '\0') return "";
+    base = std::string(home) + "/.local/share/lumis";
+  }
+  g_mkdir_with_parents(base.c_str(), 0700);
+  return base + "/screencast_token";
+}
+
+std::string load_restore_token() {
+  std::string path = restore_token_path();
+  if (path.empty()) return "";
+  std::ifstream in(path);
+  std::string token;
+  if (in.is_open()) {
+    std::getline(in, token);
+  }
+  return token;
+}
+
+void save_restore_token(const std::string& token) {
+  if (token.empty()) return;
+  std::string path = restore_token_path();
+  if (path.empty()) return;
+  std::ofstream out(path, std::ios::trunc);
+  if (out.is_open()) {
+    out << token;
+  }
+}
 
 struct FramePacket {
   std::vector<uint8_t> rgb;
@@ -220,7 +257,7 @@ bool acquire_screencast(GDBusConnection** out_bus,
     return false;
   }
 
-  // 2. SelectSources (monitor, single source, embedded cursor hidden)
+  // 2. SelectSources (monitor, single source, embedded cursor hidden, persist)
   GVariantBuilder select_opts;
   g_variant_builder_init(&select_opts, G_VARIANT_TYPE_VARDICT);
   g_variant_builder_add(&select_opts, "{sv}", "handle_token",
@@ -231,6 +268,14 @@ bool acquire_screencast(GDBusConnection** out_bus,
                         g_variant_new_boolean(FALSE));
   g_variant_builder_add(&select_opts, "{sv}", "cursor_mode",
                         g_variant_new_uint32(2));
+  // persist_mode = 2: remember selection permanently until revoked.
+  g_variant_builder_add(&select_opts, "{sv}", "persist_mode",
+                        g_variant_new_uint32(2));
+  std::string saved_token = load_restore_token();
+  if (!saved_token.empty()) {
+    g_variant_builder_add(&select_opts, "{sv}", "restore_token",
+                          g_variant_new_string(saved_token.c_str()));
+  }
 
   GVariant* select_res = portal_call_wait(
       bus, main_ctx, "SelectSources",
@@ -263,6 +308,12 @@ bool acquire_screencast(GDBusConnection** out_bus,
 
   GVariant* streams_var =
       g_variant_lookup_value(start_res, "streams", G_VARIANT_TYPE("a(ua{sv})"));
+  gchar* new_token = nullptr;
+  if (g_variant_lookup(start_res, "restore_token", "s", &new_token) &&
+      new_token != nullptr) {
+    save_restore_token(new_token);
+    g_free(new_token);
+  }
   g_variant_unref(start_res);
   if (streams_var == nullptr || g_variant_n_children(streams_var) == 0) {
     if (streams_var != nullptr) g_variant_unref(streams_var);
