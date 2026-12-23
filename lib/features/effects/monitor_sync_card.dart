@@ -467,11 +467,19 @@ class _ZoneEditorDialog extends StatefulWidget {
 }
 
 class _ZoneEditorDialogState extends State<_ZoneEditorDialog> {
-  late final List<LightDevice> _available = widget.roomController.devices
-      .where(
-        (d) => d.protocol == LightProtocol.wled || d.protocol == LightProtocol.wiz,
-      )
-      .toList(growable: false);
+  late final List<LightDevice> _available = () {
+    final addedIds = widget.existing != null
+        ? const <String>{}
+        : widget.monitorSync.config.targets.map((t) => t.deviceId).toSet();
+    return widget.roomController.devices
+        .where(
+          (d) =>
+              (d.protocol == LightProtocol.wled ||
+                  d.protocol == LightProtocol.wiz) &&
+              !addedIds.contains(d.id),
+        )
+        .toList(growable: false);
+  }();
 
   late String? _deviceId;
   late SyncZoneRole _role;
@@ -566,7 +574,9 @@ class _ZoneEditorDialogState extends State<_ZoneEditorDialog> {
               if (!isEditing) ...[
                 if (_available.isEmpty)
                   Text(
-                    'Add a WLED or WiZ light in Rooms first.',
+                    widget.monitorSync.config.targets.isEmpty
+                        ? 'Add a WLED or WiZ light in Rooms first.'
+                        : 'All your WLED and WiZ lights are already added to Sync.',
                     style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
                   )
                 else
