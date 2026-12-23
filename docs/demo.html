@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Foreground Service Demo — Lumis</title>
+  <link rel="icon" type="image/png" href="logo.png" />
+  <link rel="stylesheet" href="style.css" />
+  <style>
+    .video-wrap {
+      margin-top: 16px;
+      border-radius: 12px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      background: #000;
+    }
+    video {
+      display: block;
+      width: 100%;
+      max-height: 75vh;
+      background: #000;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <nav>
+      <a class="brand" href="index.html">
+        <img src="logo.png" alt="Lumis logo" />
+        <span>Lumis</span>
+      </a>
+      <div class="nav-links">
+        <a href="index.html">Home</a>
+        <a class="active" href="demo.html">Demo</a>
+        <a href="privacy.html">Privacy</a>
+        <a href="support.html">Support</a>
+        <a href="https://github.com/encrust-ace/lumis">GitHub</a>
+      </div>
+    </nav>
+
+    <article>
+      <h1>Foreground Service Demo</h1>
+      <p class="meta">App: <strong>Lumis</strong> (<code>uk.encrustace.lumis</code>) · <code>FOREGROUND_SERVICE_CONNECTED_DEVICE</code> &amp; <code>FOREGROUND_SERVICE_MICROPHONE</code></p>
+      <p>
+        Demonstrates user-initiated music-reactive LED streaming with live microphone FFT input,
+        continuous UDP/DDP data transfer to WLED lights over local Wi-Fi, the ongoing foreground
+        service notification (including in the background), and immediate stop cleanup.
+      </p>
+
+      <div class="video-wrap">
+        <video controls playsinline preload="metadata">
+          <source src="videos/foreground-service-demo.mp4" type="video/mp4" />
+          Your browser does not support inline video playback.
+          <a href="videos/foreground-service-demo.mp4">Download foreground-service-demo.mp4</a>.
+        </video>
+      </div>
+    </article>
+
+    <footer>
+      <span>© 2026 Lumis (<code>uk.encrustace.lumis</code>) · MIT License</span>
+      <span>
+        <a href="index.html">Home</a> ·
+        <a href="privacy.html">Privacy Policy</a> ·
+        <a href="support.html">Support</a>
+      </span>
+    </footer>
+  </div>
+</body>
+</html>
