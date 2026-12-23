@@ -54,11 +54,6 @@ class LumisTheme {
         overlayColor: accent.withValues(alpha: 0.16),
         trackHeight: 4,
       ),
-      navigationBarTheme: const NavigationBarThemeData(
-        backgroundColor: surface,
-        indicatorColor: Color(0xFF232B36),
-        height: 64,
-      ),
     );
   }
 }

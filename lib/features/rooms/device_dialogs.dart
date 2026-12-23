@@ -56,6 +56,8 @@ class _RoomEditorDialogState extends State<_RoomEditorDialog> {
   Widget build(BuildContext context) {
     return AlertDialog(
       backgroundColor: LumisTheme.surface,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 24),
+      contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
       title: Text(widget.title),
       content: TextField(
         controller: _textCtrl,
@@ -236,9 +238,11 @@ class _DeviceEditorDialogState extends State<_DeviceEditorDialog> {
 
     return AlertDialog(
       backgroundColor: LumisTheme.surface,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 24),
+      contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
       title: Text(_isEditing ? 'Edit Device' : 'Add Device'),
       content: SizedBox(
-        width: 400,
+        width: 460,
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -493,9 +497,11 @@ class _ScanLanDialogState extends State<_ScanLanDialog> {
     final remaining = _found.where((d) => !_addedIds.contains(d.id)).toList();
     return AlertDialog(
       backgroundColor: LumisTheme.surface,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 24),
+      contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
       title: const Text('Scan Local Network'),
       content: SizedBox(
-        width: 420,
+        width: 460,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -645,9 +651,11 @@ Future<void> showMoveDeviceDialog(
     context: context,
     builder: (ctx) => AlertDialog(
       backgroundColor: LumisTheme.surface,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 24),
+      contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
       title: Text('Move "${device.name}"'),
       content: SizedBox(
-        width: 340,
+        width: 400,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,

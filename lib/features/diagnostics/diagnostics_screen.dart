@@ -449,9 +449,11 @@ Future<void> _showExportDialog(
     context: context,
     builder: (ctx) => AlertDialog(
       backgroundColor: LumisTheme.surface,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 24),
+      contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
       title: const Text('Export Backup JSON'),
       content: SizedBox(
-        width: 420,
+        width: 460,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -580,9 +582,11 @@ class _ImportBackupDialogState extends State<_ImportBackupDialog> {
   Widget build(BuildContext context) {
     return AlertDialog(
       backgroundColor: LumisTheme.surface,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 24),
+      contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
       title: const Text('Import Backup JSON'),
       content: SizedBox(
-        width: 420,
+        width: 460,
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
