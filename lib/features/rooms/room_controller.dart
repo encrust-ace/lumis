@@ -12,10 +12,12 @@ import '../../core/drivers/wiz_driver.dart';
 import '../../core/drivers/wled_driver.dart';
 import '../../core/engine/engine_protocol.dart';
 import '../../core/engine/lumis_engine.dart';
+import '../../core/engine/screen_sync_sampler.dart';
 import '../../core/models/color.dart';
 import '../../core/models/device.dart';
 import '../../core/models/scene.dart';
 import '../../data/registry/device_registry.dart';
+import '../effects/monitor_sync_controller.dart';
 
 /// Manages local-first room/device inventory (full add/scan/edit/remove),
 /// optimistic UI updates, direct LAN driver dispatch, and background
@@ -575,15 +577,34 @@ class RoomController extends ChangeNotifier {
       .replaceAll(RegExp(r'[^a-z0-9]+'), '_')
       .replaceAll(RegExp(r'^_+|_+$'), '');
 
-  /// Exports the full local-first registry (rooms, devices, scenes) as pretty JSON.
-  String exportRegistryJson() {
+  /// Exports the full local-first Lumis state (rooms, devices, scenes, effect
+  /// settings, and Monitor Sync config) as pretty-printed JSON.
+  String exportRegistryJson({MonitorSyncController? monitorSync}) {
     final snapshot = RegistrySnapshot(
       rooms: _rooms,
       devices: _devices,
       scenes: _scenes,
       savedAt: DateTime.now(),
     );
-    return const JsonEncoder.withIndent('  ').convert(snapshot.toJson());
+    final data = snapshot.toJson();
+    data['effectSettings'] = {
+      'activeEffect': _activeEffect.name,
+      'gradientId': _gradientId,
+      'mirror': _mirror,
+      'blur': _blur,
+      'decay': _decay,
+      'speed': _speed,
+      'targetFps': _targetFps,
+      'gainMode': _gainMode.name,
+      'manualGain': _manualGain,
+      'noiseGate': _noiseGate,
+      'effectBrightness': _effectBrightness,
+      'effectColor': _effectColor.toList(),
+    };
+    if (monitorSync != null) {
+      data['monitorSync'] = monitorSync.config.toJson();
+    }
+    return const JsonEncoder.withIndent('  ').convert(data);
   }
 
   /// Imports a Lumis JSON backup with strict atomic validation.
@@ -592,11 +613,13 @@ class RoomController extends ChangeNotifier {
   /// incoming items with matching IDs are updated. When `false`, the current
   /// registry is replaced completely.
   ///
-  /// If any check fails, the current registry and disk file are left untouched
+  /// Also validates & restores `effectSettings` and `monitorSync` when present.
+  /// If any check fails, the current state and disk files are left untouched
   /// and a human-readable error message is returned (`null` on success).
   Future<String?> importRegistryJson(
     String rawJson, {
     bool merge = false,
+    MonitorSyncController? monitorSync,
   }) async {
     if (rawJson.length > 1024 * 1024) {
       return 'Backup is too large (max 1 MB).';
@@ -748,6 +771,61 @@ class RoomController extends ChangeNotifier {
       }
     }
 
+    // Validate optional monitorSync section before committing anything.
+    ScreenSyncConfig? incomingMonitorSync;
+    final rawMonitorSync = decoded['monitorSync'];
+    if (rawMonitorSync != null) {
+      if (rawMonitorSync is! Map<String, dynamic>) {
+        return 'Invalid "monitorSync" field: expected an object.';
+      }
+      final msFps = rawMonitorSync['fps'];
+      if (msFps != null && (msFps is! num || msFps < 5 || msFps > 60)) {
+        return 'Invalid monitorSync.fps "$msFps" (must be 5–60).';
+      }
+      final msTargets = rawMonitorSync['targets'];
+      if (msTargets != null && msTargets is! List) {
+        return 'Invalid monitorSync.targets: expected an array.';
+      }
+      if (msTargets is List) {
+        for (var i = 0; i < msTargets.length; i++) {
+          final t = msTargets[i];
+          if (t is! Map<String, dynamic>) {
+            return 'monitorSync.targets[${i + 1}] is not an object.';
+          }
+          final tHost = t['host'];
+          if (tHost is! String || tHost.trim().isEmpty) {
+            return 'monitorSync.targets[${i + 1}] is missing a valid host.';
+          }
+          final tProto = t['protocol'];
+          if (tProto != null &&
+              (tProto is! String || !validProtocols.contains(tProto))) {
+            return 'monitorSync.targets[${i + 1}] has invalid protocol "$tProto".';
+          }
+        }
+      }
+      incomingMonitorSync = ScreenSyncConfig.fromJson(rawMonitorSync);
+    }
+
+    // Validate optional effectSettings section before committing anything.
+    final rawEffects = decoded['effectSettings'];
+    Map<String, dynamic>? incomingEffects;
+    if (rawEffects != null) {
+      if (rawEffects is! Map<String, dynamic>) {
+        return 'Invalid "effectSettings" field: expected an object.';
+      }
+      final eMode = rawEffects['activeEffect'];
+      if (eMode != null &&
+          !EffectMode.values.any((m) => m.name == eMode.toString())) {
+        return 'Invalid effectSettings.activeEffect "$eMode".';
+      }
+      final eGain = rawEffects['gainMode'];
+      if (eGain != null &&
+          !GainMode.values.any((m) => m.name == eGain.toString())) {
+        return 'Invalid effectSettings.gainMode "$eGain".';
+      }
+      incomingEffects = rawEffects;
+    }
+
     // All validation passed — commit atomically.
     if (merge) {
       final roomMap = {for (final r in _rooms) r.id: r};
@@ -773,15 +851,86 @@ class RoomController extends ChangeNotifier {
       _scenes = incomingScenes;
     }
 
+    if (incomingEffects != null) {
+      final modeName = incomingEffects['activeEffect'];
+      if (modeName is String) {
+        _activeEffect = EffectMode.values.firstWhere(
+          (m) => m.name == modeName,
+          orElse: () => _activeEffect,
+        );
+      }
+      if (incomingEffects['gradientId'] is String) {
+        _gradientId = incomingEffects['gradientId'] as String;
+      }
+      if (incomingEffects['mirror'] is bool) {
+        _mirror = incomingEffects['mirror'] as bool;
+      }
+      if (incomingEffects['blur'] is num) {
+        _blur = (incomingEffects['blur'] as num).toDouble().clamp(0.0, 3.0);
+      }
+      if (incomingEffects['decay'] is num) {
+        _decay = (incomingEffects['decay'] as num).toDouble().clamp(0.1, 0.96);
+      }
+      if (incomingEffects['speed'] is num) {
+        _speed = (incomingEffects['speed'] as num).toDouble().clamp(0.2, 3.0);
+      }
+      if (incomingEffects['targetFps'] is num) {
+        _targetFps = (incomingEffects['targetFps'] as num).toInt().clamp(15, 40);
+      }
+      final gm = incomingEffects['gainMode'];
+      if (gm is String) {
+        _gainMode = GainMode.values.firstWhere(
+          (m) => m.name == gm,
+          orElse: () => _gainMode,
+        );
+      }
+      if (incomingEffects['manualGain'] is num) {
+        _manualGain =
+            (incomingEffects['manualGain'] as num).toDouble().clamp(0.2, 4.0);
+      }
+      if (incomingEffects['noiseGate'] is num) {
+        _noiseGate =
+            (incomingEffects['noiseGate'] as num).toDouble().clamp(0.0, 0.35);
+      }
+      if (incomingEffects['effectBrightness'] is num) {
+        _effectBrightness =
+            (incomingEffects['effectBrightness'] as num).toInt().clamp(0, 255);
+      }
+      if (incomingEffects['effectColor'] is List &&
+          (incomingEffects['effectColor'] as List).length >= 3) {
+        _effectColor = RgbColor.fromJson(
+          incomingEffects['effectColor'] as List,
+        );
+      }
+    }
+
     if (_rooms.isEmpty) {
       _selectedRoomId = '';
     } else if (!_rooms.any((r) => r.id == _selectedRoomId)) {
       _selectedRoomId = _rooms.first.id;
     }
 
-    _engine.configure(targets: streamTargets);
+    _engine.configure(
+      targets: streamTargets,
+      effectMode: _activeEffect,
+      gradientId: _gradientId,
+      mirror: _mirror,
+      blur: _blur,
+      decay: _decay,
+      speed: _speed,
+      targetFps: _targetFps,
+      gainMode: _gainMode,
+      manualGain: _manualGain,
+      noiseGate: _noiseGate,
+      brightness: _effectBrightness,
+      primaryColor: _effectColor,
+    );
     notifyListeners();
     await _persist();
+
+    if (incomingMonitorSync != null && monitorSync != null) {
+      await monitorSync.updateConfig(incomingMonitorSync);
+    }
     return null;
   }
 

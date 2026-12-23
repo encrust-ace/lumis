@@ -95,7 +95,10 @@ class _LumisShellState extends State<_LumisShell> with WidgetsBindingObserver {
             controller: widget.controller,
             monitorSync: widget.monitorSync,
           ),
-          _ => DiagnosticsScreen(controller: widget.controller),
+          _ => DiagnosticsScreen(
+            controller: widget.controller,
+            monitorSync: widget.monitorSync,
+          ),
         };
 
         return Scaffold(

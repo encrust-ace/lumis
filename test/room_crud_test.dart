@@ -1,8 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lumis/core/drivers/lan_scanner.dart';
 import 'package:lumis/core/engine/lumis_engine.dart';
+import 'package:lumis/core/engine/screen_sync_sampler.dart';
 import 'package:lumis/core/models/device.dart';
+import 'package:lumis/core/models/scene.dart';
 import 'package:lumis/data/registry/device_registry.dart';
+import 'package:lumis/features/effects/monitor_sync_controller.dart';
 import 'package:lumis/features/rooms/room_controller.dart';
 
 void main() {
@@ -184,6 +187,56 @@ void main() {
     // Original data remained untouched after all rejected imports
     expect(restored.rooms.length, 2);
     expect(restored.devices.length, 1);
+
+    // Full backup including monitorSync + effectSettings round-trips cleanly
+    final msSrc = MonitorSyncController(enablePlatformChannels: false);
+    await msSrc.addOrUpdateTarget(
+      const SyncZoneTarget(
+        deviceId: 'wled_desk',
+        name: 'Desk Strip',
+        protocol: LightProtocol.wled,
+        host: '192.168.1.41',
+        ledCount: 60,
+        role: SyncZoneRole.leftWing,
+        brightnessScale: 0.7,
+        feel: SyncResponseFeel.soft,
+      ),
+    );
+    await msSrc.setRemoteHost('192.168.1.20');
+    controller.setEffectMode(EffectMode.energy);
+    controller.setGradientId('jungle');
+    controller.setBlur(2.2);
+
+    final fullJson = controller.exportRegistryJson(monitorSync: msSrc);
+    expect(fullJson, contains('monitorSync'));
+    expect(fullJson, contains('effectSettings'));
+    expect(fullJson, contains('192.168.1.20'));
+
+    final msDst = MonitorSyncController(enablePlatformChannels: false);
+    final fullErr = await restored.importRegistryJson(
+      fullJson,
+      merge: false,
+      monitorSync: msDst,
+    );
+    expect(fullErr, isNull);
+    expect(restored.activeEffect, EffectMode.energy);
+    expect(restored.gradientId, 'jungle');
+    expect(restored.blur, 2.2);
+    expect(msDst.config.remoteHost, '192.168.1.20');
+    expect(msDst.config.targets.single.role, SyncZoneRole.leftWing);
+
+    // Invalid monitorSync rejected atomically
+    expect(
+      await restored.importRegistryJson(
+        '{"schemaVersion":1,"rooms":[],"devices":[],"monitorSync":{"fps":999}}',
+        monitorSync: msDst,
+      ),
+      contains('monitorSync.fps'),
+    );
+    expect(msDst.config.targets.length, 1);
+
+    await msSrc.dispose();
+    await msDst.dispose();
 
     await controller.engine.dispose();
     await controller.dispose();

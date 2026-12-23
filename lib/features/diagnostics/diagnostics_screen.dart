@@ -5,14 +5,20 @@ import '../../app/theme.dart';
 import '../../core/engine/engine_protocol.dart';
 import '../../core/haptics/lumis_haptics.dart';
 import '../../core/models/device.dart';
+import '../effects/monitor_sync_controller.dart';
 import '../rooms/device_dialogs.dart';
 import '../rooms/room_controller.dart';
 import '../rooms/rooms_screen.dart';
 
 class DiagnosticsScreen extends StatelessWidget {
-  const DiagnosticsScreen({super.key, required this.controller});
+  const DiagnosticsScreen({
+    super.key,
+    required this.controller,
+    this.monitorSync,
+  });
 
   final RoomController controller;
+  final MonitorSyncController? monitorSync;
 
   @override
   Widget build(BuildContext context) {
@@ -336,7 +342,11 @@ class DiagnosticsScreen extends StatelessWidget {
                           child: OutlinedButton.icon(
                             onPressed: () {
                               LumisHaptics.tick();
-                              _showExportDialog(context, controller);
+                              _showExportDialog(
+                                context,
+                                controller,
+                                monitorSync: monitorSync,
+                              );
                             },
                             icon: const Icon(Icons.upload_file, size: 16),
                             label: const Text('Export JSON'),
@@ -347,7 +357,11 @@ class DiagnosticsScreen extends StatelessWidget {
                           child: OutlinedButton.icon(
                             onPressed: () {
                               LumisHaptics.tick();
-                              _showImportDialog(context, controller);
+                              _showImportDialog(
+                                context,
+                                controller,
+                                monitorSync: monitorSync,
+                              );
                             },
                             icon: const Icon(Icons.download, size: 16),
                             label: const Text('Import JSON'),
@@ -440,9 +454,10 @@ class _MetricBox extends StatelessWidget {
 
 Future<void> _showExportDialog(
   BuildContext context,
-  RoomController controller,
-) async {
-  final json = controller.exportRegistryJson();
+  RoomController controller, {
+  MonitorSyncController? monitorSync,
+}) async {
+  final json = controller.exportRegistryJson(monitorSync: monitorSync);
   await Clipboard.setData(ClipboardData(text: json));
   if (!context.mounted) return;
   await showDialog<void>(
@@ -513,11 +528,15 @@ Future<void> _showExportDialog(
 
 Future<void> _showImportDialog(
   BuildContext context,
-  RoomController controller,
-) async {
+  RoomController controller, {
+  MonitorSyncController? monitorSync,
+}) async {
   final imported = await showDialog<bool>(
     context: context,
-    builder: (_) => _ImportBackupDialog(controller: controller),
+    builder: (_) => _ImportBackupDialog(
+      controller: controller,
+      monitorSync: monitorSync,
+    ),
   );
   if (imported == true && context.mounted) {
     ScaffoldMessenger.of(context).showSnackBar(
@@ -532,9 +551,10 @@ Future<void> _showImportDialog(
 }
 
 class _ImportBackupDialog extends StatefulWidget {
-  const _ImportBackupDialog({required this.controller});
+  const _ImportBackupDialog({required this.controller, this.monitorSync});
 
   final RoomController controller;
+  final MonitorSyncController? monitorSync;
 
   @override
   State<_ImportBackupDialog> createState() => _ImportBackupDialogState();
@@ -567,7 +587,11 @@ class _ImportBackupDialogState extends State<_ImportBackupDialog> {
       setState(() => _error = 'Paste backup JSON first.');
       return;
     }
-    final err = await widget.controller.importRegistryJson(raw, merge: _merge);
+    final err = await widget.controller.importRegistryJson(
+      raw,
+      merge: _merge,
+      monitorSync: widget.monitorSync,
+    );
     if (!mounted) return;
     if (err != null) {
       setState(() => _error = err);
