@@ -45,6 +45,7 @@ class RoomController extends ChangeNotifier {
   String _selectedRoomId = '';
   bool _loaded = false;
   bool _haReachable = false;
+  bool _probing = false;
   int _targetFps = 30;
   EffectMode _activeEffect = EffectMode.scroll;
   RgbColor _effectColor = const RgbColor(72, 180, 255);
@@ -148,8 +149,9 @@ class RoomController extends ChangeNotifier {
       speed: _speed,
     );
 
-    // Best-effort HA probe; never blocks rooms or controls.
+    // Best-effort HA probe & initial live LAN state refresh (never blocks UI).
     unawaited(_probeHa());
+    unawaited(probeAllDevices());
   }
 
   Future<void> _probeHa() async {
@@ -416,21 +418,30 @@ class RoomController extends ChangeNotifier {
     }
   }
 
+  /// Refreshes live state (power, brightness, color, effect, reachability)
+  /// from all registered devices directly over LAN.
   Future<void> probeAllDevices() async {
-    for (final device in List<LightDevice>.from(_devices)) {
-      final driver = _drivers[device.protocol];
-      if (driver == null) continue;
-      final res = await driver.ping(device);
-      _updateDevice(
-        device.id,
-        (d) => d.copyWith(
-          reachability: res.reachability,
-          lastRttMs: res.rttMs ?? d.lastRttMs,
-          lastSeenAt: res.ok ? DateTime.now() : d.lastSeenAt,
-        ),
-      );
+    if (_probing || _devices.isEmpty) return;
+    _probing = true;
+    try {
+      for (final device in List<LightDevice>.from(_devices)) {
+        final driver = _drivers[device.protocol];
+        if (driver == null) continue;
+        final res = await driver.fetchState(device);
+        _updateDevice(
+          device.id,
+          (d) => d.copyWith(
+            state: res.ok && res.value != null ? res.value! : d.state,
+            reachability: res.reachability,
+            lastRttMs: res.rttMs ?? d.lastRttMs,
+            lastSeenAt: res.ok ? DateTime.now() : d.lastSeenAt,
+          ),
+        );
+      }
+      await _persist();
+    } finally {
+      _probing = false;
     }
-    await _persist();
   }
 
   void toggleStreamingForDevice(String deviceId, bool enabled) {

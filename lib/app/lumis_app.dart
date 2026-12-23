@@ -79,6 +79,7 @@ class _LumisShellState extends State<_LumisShell> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       widget.controller.engine.rebindUdpSocket();
+      widget.controller.probeAllDevices();
     }
   }
 
@@ -159,7 +160,12 @@ class _LumisShellState extends State<_LumisShell> with WidgetsBindingObserver {
                         NavigationRail(
                           selectedIndex: _index,
                           onDestinationSelected: (i) {
-                            if (i != _index) LumisHaptics.tick();
+                            if (i != _index) {
+                              LumisHaptics.tick();
+                              if (i == 0 || i == 2) {
+                                widget.controller.probeAllDevices();
+                              }
+                            }
                             setState(() => _index = i);
                           },
                           labelType: NavigationRailLabelType.all,
@@ -192,7 +198,12 @@ class _LumisShellState extends State<_LumisShell> with WidgetsBindingObserver {
               : NavigationBar(
                   selectedIndex: _index,
                   onDestinationSelected: (i) {
-                    if (i != _index) LumisHaptics.tick();
+                    if (i != _index) {
+                      LumisHaptics.tick();
+                      if (i == 0 || i == 2) {
+                        widget.controller.probeAllDevices();
+                      }
+                    }
                     setState(() => _index = i);
                   },
                   destinations: const [

@@ -102,8 +102,11 @@ class RoomsScreen extends StatelessWidget {
     final scenes = controller.scenesForRoom(activeRoom.id);
     final onCount = devices.where((d) => d.state.isOn).length;
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(10, 8, 10, 24),
+    return RefreshIndicator(
+      onRefresh: controller.probeAllDevices,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(10, 8, 10, 24),
       children: [
         // Room tabs (also act as drop targets for dragging devices between rooms)
         SingleChildScrollView(
@@ -377,6 +380,7 @@ class RoomsScreen extends StatelessWidget {
             const SizedBox(height: 12),
           ],
       ],
+      ),
     );
   }
 }

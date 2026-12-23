@@ -42,8 +42,11 @@ class DiagnosticsScreen extends StatelessWidget {
             .length;
         final onCount = devices.where((d) => d.state.isOn).length;
 
-        return ListView(
-          padding: const EdgeInsets.fromLTRB(10, 8, 10, 28),
+        return RefreshIndicator(
+          onRefresh: controller.probeAllDevices,
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(10, 8, 10, 28),
           children: [
             // 1. Offline fallback master controls (when HA is down, this is gold)
             Card(
@@ -397,6 +400,7 @@ class DiagnosticsScreen extends StatelessWidget {
               ),
             ),
           ],
+          ),
         );
       },
     );
