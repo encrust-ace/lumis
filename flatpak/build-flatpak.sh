@@ -20,7 +20,7 @@ if ! command -v flatpak-builder >/dev/null 2>&1; then
 fi
 
 echo "3/3 Building Flatpak package..."
-flatpak-builder --user --install --force-clean \
+flatpak-builder --user --install --install-deps-from=flathub --force-clean \
   build/flatpak-build \
   flatpak/uk.encrustace.lumis.yml
 
