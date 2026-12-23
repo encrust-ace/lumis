@@ -23,6 +23,7 @@ constexpr char kPortalBus[] = "org.freedesktop.portal.Desktop";
 constexpr char kPortalPath[] = "/org/freedesktop/portal/desktop";
 constexpr char kRequestIface[] = "org.freedesktop.portal.Request";
 constexpr char kCastIface[] = "org.freedesktop.portal.ScreenCast";
+constexpr char kSessionIface[] = "org.freedesktop.portal.Session";
 
 std::string restore_token_path() {
   const char* xdg = std::getenv("XDG_DATA_HOME");
@@ -212,6 +213,7 @@ bool acquire_screencast(GDBusConnection** out_bus,
                         GUnixFDList** out_fd_list,
                         int* out_fd,
                         uint32_t* out_node_id,
+                        std::string* out_session_handle,
                         std::string* err_out) {
   GMainContext* main_ctx = g_main_context_new();
   g_main_context_push_thread_default(main_ctx);
@@ -340,6 +342,7 @@ bool acquire_screencast(GDBusConnection** out_bus,
       g_variant_new("(oa{sv})", session_handle, &empty_opts),
       G_VARIANT_TYPE("(h)"), G_DBUS_CALL_FLAGS_NONE, -1, nullptr, &fd_list,
       nullptr, &error);
+  std::string session_handle_str = session_handle;
   g_free(session_handle);
 
   if (fd_ret == nullptr || fd_list == nullptr) {
@@ -376,7 +379,19 @@ bool acquire_screencast(GDBusConnection** out_bus,
   *out_fd_list = fd_list;
   *out_fd = pw_fd;
   *out_node_id = node_id;
+  if (out_session_handle != nullptr) *out_session_handle = session_handle_str;
   return true;
+}
+
+void close_portal_session(GDBusConnection* bus,
+                          const std::string& session_handle) {
+  if (bus == nullptr || session_handle.empty()) return;
+  GError* error = nullptr;
+  GVariant* ret = g_dbus_connection_call_sync(
+      bus, kPortalBus, session_handle.c_str(), kSessionIface, "Close", nullptr,
+      nullptr, G_DBUS_CALL_FLAGS_NONE, 2000, nullptr, &error);
+  if (ret != nullptr) g_variant_unref(ret);
+  if (error != nullptr) g_error_free(error);
 }
 
 gpointer capture_worker(gpointer data) {
@@ -391,9 +406,11 @@ gpointer capture_worker(gpointer data) {
   GUnixFDList* fd_list = nullptr;
   int pw_fd = -1;
   uint32_t node_id = 0;
+  std::string session_handle;
   std::string err;
 
-  if (!acquire_screencast(&bus, &fd_list, &pw_fd, &node_id, &err)) {
+  if (!acquire_screencast(&bus, &fd_list, &pw_fd, &node_id, &session_handle,
+                          &err)) {
     state->running.store(false);
     post_error(err);
     return nullptr;
@@ -401,6 +418,7 @@ gpointer capture_worker(gpointer data) {
 
   if (!state->running.load()) {
     close(pw_fd);
+    close_portal_session(bus, session_handle);
     g_object_unref(fd_list);
     g_object_unref(bus);
     return nullptr;
@@ -473,6 +491,7 @@ gpointer capture_worker(gpointer data) {
   gst_object_unref(sink);
   gst_object_unref(pipeline);
   close(pw_fd);
+  close_portal_session(bus, session_handle);
   g_object_unref(fd_list);
   g_object_unref(bus);
   state->running.store(false);
