@@ -127,9 +127,12 @@ if(NOT CMAKE_BUILD_TYPE MATCHES "Debug")
     COMPONENT Runtime)
 endif()
 
-# Install Linux desktop entry and hicolor icons.
+# Install Linux desktop entry, AppStream MetaInfo, and hicolor icons.
 install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/data/${APPLICATION_ID}.desktop"
   DESTINATION "${INSTALL_BUNDLE_DATA_DIR}/applications"
+  COMPONENT Runtime)
+install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/data/${APPLICATION_ID}.metainfo.xml"
+  DESTINATION "${INSTALL_BUNDLE_DATA_DIR}/metainfo"
   COMPONENT Runtime)
 install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/data/icons"
   DESTINATION "${INSTALL_BUNDLE_DATA_DIR}"

@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>uk.encrustace.lumis</id>
+  <name>Lumis</name>
+  <summary>Local-first lighting controller and monitor backlight sync</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+
+  <developer id="uk.encrustace">
+    <name>encrustace</name>
+  </developer>
+
+  <description>
+    <p>
+      Lumis is a local-first desktop and mobile lighting controller for WLED,
+      WiZ, and ESPHome lights with zero internet or Home Assistant dependency.
+    </p>
+    <p>Key features:</p>
+    <ul>
+      <li>Direct LAN control for WLED (HTTP + UDP/DDP), WiZ (UDP 38899), and ESPHome</li>
+      <li>Local room management with LAN auto-discovery and atomic JSON backup/restore</li>
+      <li>Real-time LedFx-grade audio-reactive effects with multi-stop gradients and AGC</li>
+      <li>Native Wayland/PipeWire Monitor Backlight Sync with multi-zone stands and wall wings</li>
+      <li>Optional LAN remote toggle for controlling desktop Monitor Sync from your phone</li>
+    </ul>
+  </description>
+
+  <launchable type="desktop-id">uk.encrustace.lumis.desktop</launchable>
+
+  <url type="homepage">https://github.com/encrustace/lumis</url>
+
+  <categories>
+    <category>Utility</category>
+    <category>AudioVideo</category>
+  </categories>
+
+  <keywords>
+    <keyword>wled</keyword>
+    <keyword>wiz</keyword>
+    <keyword>led</keyword>
+    <keyword>ambilight</keyword>
+    <keyword>lighting</keyword>
+  </keywords>
+
+  <content_rating type="oars-1.1" />
+
+  <releases>
+    <release version="1.0.0" date="2026-12-23">
+      <description>
+        <p>Initial release with direct LAN control, LedFx-style effects, and native Wayland multi-zone Monitor Sync.</p>
+      </description>
+    </release>
+  </releases>
+</component>

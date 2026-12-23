@@ -1,0 +1,44 @@
+id: uk.encrustace.lumis
+runtime: org.gnome.Platform
+runtime-version: '51'
+sdk: org.gnome.Sdk
+command: lumis
+
+finish-args:
+  # Display & GPU
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+
+  # Direct LAN control (WLED HTTP/DDP, WiZ UDP :38899, phone remote API :41880)
+  - --share=network
+
+  # Native Wayland ScreenCast Portal + PipeWire capture for Monitor Sync
+  - --filesystem=xdg-run/pipewire-0:ro
+  - --talk-name=org.freedesktop.portal.Desktop
+
+modules:
+  - name: lumis
+    buildsystem: simple
+    build-commands:
+      - install -d /app/lumis /app/bin /app/share/applications /app/share/metainfo /app/share/icons
+      - cp -r bundle/* /app/lumis/
+      - ln -s /app/lumis/lumis /app/bin/lumis
+      - install -Dm644 uk.encrustace.lumis.desktop /app/share/applications/uk.encrustace.lumis.desktop
+      - install -Dm644 uk.encrustace.lumis.metainfo.xml /app/share/metainfo/uk.encrustace.lumis.metainfo.xml
+      - cp -r icons/hicolor /app/share/icons/
+    sources:
+      # Local bundle build (produced by `flutter build linux --release`).
+      # For Flathub PR submission, replace this with a tagged archive/git source
+      # or a CI-built release tarball with sha256.
+      - type: dir
+        path: ../build/linux/x64/release/bundle
+        dest: bundle
+      - type: file
+        path: ../linux/data/uk.encrustace.lumis.desktop
+      - type: file
+        path: ../linux/data/uk.encrustace.lumis.metainfo.xml
+      - type: dir
+        path: ../linux/data/icons
+        dest: icons

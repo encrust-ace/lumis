@@ -1,7 +1,15 @@
 import 'package:material_ui/material_ui.dart';
 
-/// Minimalist dark/neutral theme tuned for low-glare lighting control.
+/// Adaptive Material 3 light & dark themes driven by the OS color scheme and
+/// system accent color (GNOME/KDE XDG portal on Linux, Material You on Android).
 class LumisTheme {
+  // Semantic status colors (readable on both light and dark surfaces)
+  static const Color okGreen = Color(0xFF2EB872);
+  static const Color lanBlue = Color(0xFF3E95F5);
+  static const Color warnAmber = Color(0xFFE09F3E);
+  static const Color errRed = Color(0xFFE05252);
+
+  // Backwards-compatible neutral dark tokens (prefer Theme.of(context).colorScheme)
   static const Color bg = Color(0xFF0E1013);
   static const Color surface = Color(0xFF16191E);
   static const Color surfaceHigh = Color(0xFF1E2229);
@@ -10,49 +18,48 @@ class LumisTheme {
   static const Color textMuted = Color(0xFF8C96A6);
   static const Color accent = Color(0xFF5FB4FF);
 
-  static const Color okGreen = Color(0xFF4CD48B);
-  static const Color lanBlue = Color(0xFF5FB4FF);
-  static const Color warnAmber = Color(0xFFF5B65B);
-  static const Color errRed = Color(0xFFEF6B6B);
+  static ThemeData light({Color seed = accent}) => _build(
+        ColorScheme.fromSeed(seedColor: seed, brightness: Brightness.light),
+      );
 
-  static ThemeData dark() {
-    const scheme = ColorScheme.dark(
-      primary: accent,
-      onPrimary: Color(0xFF09131C),
-      surface: surface,
-      onSurface: textPrimary,
-      surfaceContainerHighest: surfaceHigh,
-      outlineVariant: border,
-      error: errRed,
-    );
+  static ThemeData dark({Color seed = accent}) => _build(
+        ColorScheme.fromSeed(seedColor: seed, brightness: Brightness.dark),
+      );
 
+  static ThemeData _build(ColorScheme scheme) {
+    final isDark = scheme.brightness == Brightness.dark;
     return ThemeData(
       useMaterial3: true,
-      brightness: Brightness.dark,
+      brightness: scheme.brightness,
       colorScheme: scheme,
-      scaffoldBackgroundColor: bg,
-      dividerColor: border,
-      appBarTheme: const AppBarTheme(
-        backgroundColor: bg,
-        foregroundColor: textPrimary,
+      scaffoldBackgroundColor: scheme.surface,
+      dividerColor: scheme.outlineVariant,
+      appBarTheme: AppBarTheme(
+        backgroundColor: scheme.surface,
+        foregroundColor: scheme.onSurface,
         elevation: 0,
         scrolledUnderElevation: 0,
       ),
       cardTheme: CardThemeData(
-        color: surface,
+        color: isDark
+            ? scheme.surfaceContainerLow
+            : scheme.surfaceContainerLowest,
         elevation: 0,
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(14),
-          side: const BorderSide(color: border),
+          side: BorderSide(color: scheme.outlineVariant),
         ),
       ),
       sliderTheme: SliderThemeData(
-        activeTrackColor: accent,
-        inactiveTrackColor: surfaceHigh,
-        thumbColor: textPrimary,
-        overlayColor: accent.withValues(alpha: 0.16),
+        activeTrackColor: scheme.primary,
+        inactiveTrackColor: scheme.surfaceContainerHighest,
+        thumbColor: scheme.primary,
+        overlayColor: scheme.primary.withValues(alpha: 0.14),
         trackHeight: 4,
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: scheme.surfaceContainerHigh,
       ),
     );
   }
