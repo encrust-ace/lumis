@@ -52,7 +52,7 @@ class DiagnosticsScreen extends StatelessWidget {
                           'QUICK ACTIONS',
                           style: Theme.of(context).textTheme.labelSmall
                               ?.copyWith(
-                                color: LumisTheme.textMuted,
+                                color: Theme.of(context).colorScheme.onSurfaceVariant,
                                 letterSpacing: 1.2,
                               ),
                         ),
@@ -60,7 +60,7 @@ class DiagnosticsScreen extends StatelessWidget {
                         Text(
                           '$onCount/${devices.length} on',
                           style: Theme.of(context).textTheme.labelSmall
-                              ?.copyWith(color: LumisTheme.textMuted),
+                              ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
                         ),
                       ],
                     ),
@@ -162,7 +162,7 @@ class DiagnosticsScreen extends StatelessWidget {
                             shape: BoxShape.circle,
                             color: telemetry.running
                                 ? LumisTheme.okGreen
-                                : LumisTheme.textMuted,
+                                : Theme.of(context).colorScheme.onSurfaceVariant,
                           ),
                         ),
                         const SizedBox(width: 8),
@@ -174,7 +174,7 @@ class DiagnosticsScreen extends StatelessWidget {
                               ?.copyWith(
                                 color: telemetry.running
                                     ? LumisTheme.okGreen
-                                    : LumisTheme.textMuted,
+                                    : Theme.of(context).colorScheme.onSurfaceVariant,
                                 letterSpacing: 1.2,
                               ),
                         ),
@@ -184,7 +184,7 @@ class DiagnosticsScreen extends StatelessWidget {
                               ? 'Rust FFI'
                               : 'Dart Isolate',
                           style: Theme.of(context).textTheme.labelSmall
-                              ?.copyWith(color: LumisTheme.textMuted),
+                              ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
                         ),
                       ],
                     ),
@@ -248,7 +248,7 @@ class DiagnosticsScreen extends StatelessWidget {
                           'DEVICES ($onlineCount up · $offlineCount down)',
                           style: Theme.of(context).textTheme.labelSmall
                               ?.copyWith(
-                                color: LumisTheme.textMuted,
+                                color: Theme.of(context).colorScheme.onSurfaceVariant,
                                 letterSpacing: 1.2,
                               ),
                         ),
@@ -266,12 +266,12 @@ class DiagnosticsScreen extends StatelessWidget {
                       ],
                     ),
                     if (devices.isEmpty)
-                      const Padding(
+                      Padding(
                         padding: EdgeInsets.only(bottom: 12),
                         child: Text(
                           'No devices registered locally yet.',
                           style: TextStyle(
-                            color: LumisTheme.textMuted,
+                            color: Theme.of(context).colorScheme.onSurfaceVariant,
                             fontSize: 13,
                           ),
                         ),
@@ -317,15 +317,15 @@ class DiagnosticsScreen extends StatelessWidget {
                     Text(
                       'BACKUP & SHARE',
                       style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        color: LumisTheme.textMuted,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                         letterSpacing: 1.2,
                       ),
                     ),
                     const SizedBox(height: 6),
-                    const Text(
+                    Text(
                       'Export your rooms and devices as JSON to restore on a new device or share with family.',
                       style: TextStyle(
-                        color: LumisTheme.textMuted,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                         fontSize: 12,
                       ),
                     ),
@@ -369,7 +369,7 @@ class DiagnosticsScreen extends StatelessWidget {
                   controller.haReachable ? Icons.sync : Icons.lan_outlined,
                   color: controller.haReachable
                       ? LumisTheme.okGreen
-                      : LumisTheme.accent,
+                      : Theme.of(context).colorScheme.primary,
                 ),
                 title: Text(
                   controller.haReachable
@@ -405,9 +405,9 @@ class _MetricBox extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
-        color: LumisTheme.surfaceHigh,
+        color: Theme.of(context).colorScheme.surfaceContainerHigh,
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: LumisTheme.border),
+        border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -415,7 +415,7 @@ class _MetricBox extends StatelessWidget {
           Text(
             label,
             style: Theme.of(context).textTheme.labelSmall?.copyWith(
-              color: LumisTheme.textMuted,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
               fontSize: 10,
               letterSpacing: 1.0,
             ),
@@ -430,7 +430,7 @@ class _MetricBox extends StatelessWidget {
           ),
           Text(
             sub,
-            style: const TextStyle(color: LumisTheme.textMuted, fontSize: 11),
+            style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 11),
           ),
         ],
       ),
@@ -448,7 +448,6 @@ Future<void> _showExportDialog(
   await showDialog<void>(
     context: context,
     builder: (ctx) => AlertDialog(
-      backgroundColor: LumisTheme.surface,
       insetPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 24),
       contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
       title: const Text('Export Backup JSON'),
@@ -458,9 +457,9 @@ Future<void> _showExportDialog(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
+            Text(
               'Copied to clipboard. Save this JSON or share it with a family member to import in Lumis.',
-              style: TextStyle(color: LumisTheme.textMuted, fontSize: 12),
+              style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12),
             ),
             const SizedBox(height: 10),
             Container(
@@ -468,17 +467,17 @@ Future<void> _showExportDialog(
               width: double.infinity,
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
-                color: LumisTheme.bg,
+                color: Theme.of(context).colorScheme.surfaceContainerLowest,
                 borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: LumisTheme.border),
+                border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
               ),
               child: SingleChildScrollView(
                 child: SelectableText(
                   json,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontFamily: 'monospace',
                     fontSize: 11,
-                    color: LumisTheme.textPrimary,
+                    color: Theme.of(context).colorScheme.onSurface,
                   ),
                 ),
               ),
@@ -581,7 +580,6 @@ class _ImportBackupDialogState extends State<_ImportBackupDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      backgroundColor: LumisTheme.surface,
       insetPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 24),
       contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
       title: const Text('Import Backup JSON'),
@@ -618,8 +616,8 @@ class _ImportBackupDialogState extends State<_ImportBackupDialog> {
                 _merge
                     ? 'Keeps existing devices and adds/updates imported ones.'
                     : 'Replaces your entire local registry with this backup.',
-                style: const TextStyle(
-                  color: LumisTheme.textMuted,
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                   fontSize: 12,
                 ),
               ),

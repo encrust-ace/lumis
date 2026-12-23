@@ -7,6 +7,7 @@ import '../features/effects/monitor_sync_controller.dart';
 import '../features/rooms/device_dialogs.dart';
 import '../features/rooms/room_controller.dart';
 import '../features/rooms/rooms_screen.dart';
+import 'system_theme.dart';
 import 'theme.dart';
 
 class LumisApp extends StatelessWidget {
@@ -14,18 +15,37 @@ class LumisApp extends StatelessWidget {
     super.key,
     required this.controller,
     this.monitorSync,
+    this.systemTheme,
   });
 
   final RoomController controller;
   final MonitorSyncController? monitorSync;
+  final SystemThemeController? systemTheme;
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Lumis',
-      debugShowCheckedModeBanner: false,
-      theme: LumisTheme.dark(),
-      home: _LumisShell(controller: controller, monitorSync: monitorSync),
+    final themeCtrl = systemTheme;
+    if (themeCtrl == null) {
+      return MaterialApp(
+        title: 'Lumis',
+        debugShowCheckedModeBanner: false,
+        theme: LumisTheme.light(),
+        darkTheme: LumisTheme.dark(),
+        themeMode: ThemeMode.system,
+        home: _LumisShell(controller: controller, monitorSync: monitorSync),
+      );
+    }
+
+    return ListenableBuilder(
+      listenable: themeCtrl,
+      builder: (context, _) => MaterialApp(
+        title: 'Lumis',
+        debugShowCheckedModeBanner: false,
+        theme: LumisTheme.light(seed: themeCtrl.accent),
+        darkTheme: LumisTheme.dark(seed: themeCtrl.accent),
+        themeMode: themeCtrl.themeMode,
+        home: _LumisShell(controller: controller, monitorSync: monitorSync),
+      ),
     );
   }
 }
@@ -58,13 +78,13 @@ class _LumisShellState extends State<_LumisShell> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      // Android can invalidate UDP sockets during screen lock / Wi-Fi doze.
       widget.controller.engine.rebindUdpSocket();
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return ListenableBuilder(
       listenable: widget.controller,
       builder: (context, _) {
@@ -93,15 +113,15 @@ class _LumisShellState extends State<_LumisShell> with WidgetsBindingObserver {
                     vertical: 2,
                   ),
                   decoration: BoxDecoration(
-                    color: LumisTheme.surfaceHigh,
+                    color: scheme.surfaceContainerHigh,
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: LumisTheme.border),
+                    border: Border.all(color: scheme.outlineVariant),
                   ),
                   child: Text(
                     widget.controller.haReachable ? 'LAN + HA' : 'LAN-only',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 11,
-                      color: LumisTheme.textMuted,
+                      color: scheme.onSurfaceVariant,
                     ),
                   ),
                 ),
@@ -134,7 +154,6 @@ class _LumisShellState extends State<_LumisShell> with WidgetsBindingObserver {
                   ? Row(
                       children: [
                         NavigationRail(
-                          backgroundColor: LumisTheme.surface,
                           selectedIndex: _index,
                           onDestinationSelected: (i) {
                             if (i != _index) LumisHaptics.tick();

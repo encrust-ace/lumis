@@ -97,7 +97,7 @@ class EffectsScreen extends StatelessWidget {
                                 style: Theme.of(context)
                                     .textTheme
                                     .bodySmall
-                                    ?.copyWith(color: LumisTheme.textMuted),
+                                    ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
                               ),
                             ],
                           ),
@@ -167,7 +167,7 @@ class EffectsScreen extends StatelessWidget {
                     Text(
                       'MUSIC-REACTIVE',
                       style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        color: LumisTheme.accent,
+                        color: Theme.of(context).colorScheme.primary,
                         letterSpacing: 1.2,
                       ),
                     ),
@@ -185,8 +185,8 @@ class EffectsScreen extends StatelessWidget {
                                 Icons.graphic_eq,
                                 size: 15,
                                 color: activeMode == mode
-                                    ? LumisTheme.accent
-                                    : LumisTheme.textMuted,
+                                    ? Theme.of(context).colorScheme.primary
+                                    : Theme.of(context).colorScheme.onSurfaceVariant,
                               ),
                               label: Text(mode.label),
                               selected: activeMode == mode,
@@ -195,7 +195,7 @@ class EffectsScreen extends StatelessWidget {
                                 controller.setEffectMode(mode);
                               },
                               showCheckmark: false,
-                              side: const BorderSide(color: LumisTheme.border),
+                              side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
                             ),
                             const SizedBox(width: 6),
                           ],
@@ -206,7 +206,7 @@ class EffectsScreen extends StatelessWidget {
                     Text(
                       'PLAIN / AMBIENT',
                       style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        color: LumisTheme.textMuted,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                         letterSpacing: 1.2,
                       ),
                     ),
@@ -228,8 +228,8 @@ class EffectsScreen extends StatelessWidget {
                                 },
                                 size: 14,
                                 color: activeMode == mode
-                                    ? LumisTheme.textPrimary
-                                    : LumisTheme.textMuted,
+                                    ? Theme.of(context).colorScheme.onSurface
+                                    : Theme.of(context).colorScheme.onSurfaceVariant,
                               ),
                               label: Text(mode.label),
                               selected: activeMode == mode,
@@ -238,7 +238,7 @@ class EffectsScreen extends StatelessWidget {
                                 controller.setEffectMode(mode);
                               },
                               showCheckmark: false,
-                              side: const BorderSide(color: LumisTheme.border),
+                              side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
                             ),
                             const SizedBox(width: 6),
                           ],
@@ -255,8 +255,8 @@ class EffectsScreen extends StatelessWidget {
                           ),
                           decoration: BoxDecoration(
                             color: (activeMode.isAudioReactive
-                                    ? LumisTheme.accent
-                                    : LumisTheme.textMuted)
+                                    ? Theme.of(context).colorScheme.primary
+                                    : Theme.of(context).colorScheme.onSurfaceVariant)
                                 .withValues(alpha: 0.14),
                             borderRadius: BorderRadius.circular(10),
                           ),
@@ -266,8 +266,8 @@ class EffectsScreen extends StatelessWidget {
                               fontSize: 10,
                               fontWeight: FontWeight.w600,
                               color: activeMode.isAudioReactive
-                                  ? LumisTheme.accent
-                                  : LumisTheme.textMuted,
+                                  ? Theme.of(context).colorScheme.primary
+                                  : Theme.of(context).colorScheme.onSurfaceVariant,
                             ),
                           ),
                         ),
@@ -275,8 +275,8 @@ class EffectsScreen extends StatelessWidget {
                         Expanded(
                           child: Text(
                             activeMode.description,
-                            style: const TextStyle(
-                              color: LumisTheme.textMuted,
+                            style: TextStyle(
+                              color: Theme.of(context).colorScheme.onSurfaceVariant,
                               fontSize: 12,
                             ),
                           ),
@@ -294,7 +294,7 @@ class EffectsScreen extends StatelessWidget {
                       Text(
                         'GRADIENT',
                         style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: LumisTheme.textMuted,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
                           letterSpacing: 1.2,
                         ),
                       ),
@@ -320,11 +320,11 @@ class EffectsScreen extends StatelessWidget {
                                 padding: const EdgeInsets.all(4),
                                 decoration: BoxDecoration(
                                   borderRadius: BorderRadius.circular(10),
-                                  color: LumisTheme.surfaceHigh,
+                                  color: Theme.of(context).colorScheme.surfaceContainerHigh,
                                   border: Border.all(
                                     color: selected
                                         ? Colors.white
-                                        : LumisTheme.border,
+                                        : Theme.of(context).colorScheme.outlineVariant,
                                     width: selected ? 2 : 1,
                                   ),
                                 ),
@@ -376,7 +376,7 @@ class EffectsScreen extends StatelessWidget {
                           Text(
                             'Color',
                             style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(color: LumisTheme.textMuted),
+                                ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
                           ),
                           const Spacer(),
                           for (final c in _effectColors) ...[
@@ -478,7 +478,7 @@ class EffectsScreen extends StatelessWidget {
                             'MIC GAIN & SENSITIVITY',
                             style: Theme.of(context).textTheme.labelSmall
                                 ?.copyWith(
-                                  color: LumisTheme.textMuted,
+                                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                                   letterSpacing: 1.2,
                                 ),
                           ),
@@ -489,15 +489,15 @@ class EffectsScreen extends StatelessWidget {
                               vertical: 3,
                             ),
                             decoration: BoxDecoration(
-                              color: LumisTheme.surfaceHigh,
+                              color: Theme.of(context).colorScheme.surfaceContainerHigh,
                               borderRadius: BorderRadius.circular(12),
-                              border: Border.all(color: LumisTheme.border),
+                              border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
                             ),
                             child: Text(
                               'Gain ${telemetry.appliedGain.toStringAsFixed(2)}×',
                               style: Theme.of(context).textTheme.labelSmall
                                   ?.copyWith(
-                                    color: LumisTheme.accent,
+                                    color: Theme.of(context).colorScheme.primary,
                                     fontWeight: FontWeight.w600,
                                   ),
                             ),
@@ -507,10 +507,10 @@ class EffectsScreen extends StatelessWidget {
                       const SizedBox(height: 8),
                       Row(
                         children: [
-                          const Icon(
+                          Icon(
                             Icons.mic,
                             size: 16,
-                            color: LumisTheme.accent,
+                            color: Theme.of(context).colorScheme.primary,
                           ),
                           const SizedBox(width: 6),
                           Expanded(
@@ -518,8 +518,8 @@ class EffectsScreen extends StatelessWidget {
                               telemetry.running
                                   ? 'Listening to microphone automatically'
                                   : 'Mic activates automatically when you press Start',
-                              style: const TextStyle(
-                                color: LumisTheme.textMuted,
+                              style: TextStyle(
+                                color: Theme.of(context).colorScheme.onSurfaceVariant,
                                 fontSize: 12,
                               ),
                             ),
@@ -581,8 +581,8 @@ class EffectsScreen extends StatelessWidget {
                         controller.gainMode == GainMode.auto
                             ? 'Recommended: automatically boosts quiet songs and keeps loud drops from clipping.'
                             : 'Fixed sensitivity multiplier applied before effects render.',
-                        style: const TextStyle(
-                          color: LumisTheme.textMuted,
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
                           fontSize: 12,
                         ),
                       ),
@@ -616,18 +616,18 @@ class EffectsScreen extends StatelessWidget {
             Text(
               'TARGET DEVICES (${activeTargets.length}/${allDdpDevices.length})',
               style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                color: LumisTheme.textMuted,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
                 letterSpacing: 1.2,
               ),
             ),
             const SizedBox(height: 8),
             if (allDdpDevices.isEmpty)
-              const Card(
+              Card(
                 child: Padding(
                   padding: EdgeInsets.all(16),
                   child: Text(
                     'No DDP-capable strips added yet. Add a WLED device in Rooms to stream real-time effects to it (WiZ/ESPHome bulbs use static control only).',
-                    style: TextStyle(color: LumisTheme.textMuted, fontSize: 13),
+                    style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 13),
                   ),
                 ),
               )
@@ -677,7 +677,7 @@ class _LabeledSlider extends StatelessWidget {
           width: 82,
           child: Text(
             label,
-            style: const TextStyle(color: LumisTheme.textMuted, fontSize: 13),
+            style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 13),
           ),
         ),
         Expanded(
@@ -793,7 +793,7 @@ class _StripPreviewBar extends StatelessWidget {
       borderRadius: BorderRadius.circular(10),
       child: Container(
         height: 36,
-        color: LumisTheme.bg,
+        color: Theme.of(context).colorScheme.surfaceContainerLowest,
         child: Row(
           children: [
             for (var i = 0; i < pixels; i++)
@@ -831,7 +831,7 @@ class _MiniMeter extends StatelessWidget {
             style: Theme.of(context)
                 .textTheme
                 .labelSmall
-                ?.copyWith(color: LumisTheme.textMuted),
+                ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
           ),
           const SizedBox(height: 4),
           ClipRRect(
@@ -839,7 +839,7 @@ class _MiniMeter extends StatelessWidget {
             child: LinearProgressIndicator(
               value: value.clamp(0.0, 1.0),
               minHeight: 6,
-              backgroundColor: LumisTheme.surfaceHigh,
+              backgroundColor: Theme.of(context).colorScheme.surfaceContainerHigh,
             ),
           ),
         ],

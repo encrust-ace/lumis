@@ -4,9 +4,11 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import androidx.core.app.ActivityCompat
@@ -23,6 +25,7 @@ import kotlin.math.sqrt
 
 class MainActivity : FlutterActivity() {
     private val storageChannel = "uk.encrustace.lumis/storage"
+    private val themeChannel = "uk.encrustace.lumis/theme"
     private val audioMethodChannel = "uk.encrustace.lumis/audio"
     private val audioEventChannel = "uk.encrustace.lumis/audio_stream"
     private val reqRecordAudio = 4102
@@ -43,6 +46,29 @@ class MainActivity : FlutterActivity() {
         MethodChannel(messenger, storageChannel).setMethodCallHandler { call, result ->
             if (call.method == "getFilesDir") {
                 result.success(filesDir.absolutePath)
+            } else {
+                result.notImplemented()
+            }
+        }
+
+        MethodChannel(messenger, themeChannel).setMethodCallHandler { call, result ->
+            if (call.method == "getTheme") {
+                val uiMode = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+                val colorScheme = when (uiMode) {
+                    Configuration.UI_MODE_NIGHT_YES -> 1
+                    Configuration.UI_MODE_NIGHT_NO -> 2
+                    else -> 0
+                }
+                val accent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    try {
+                        ContextCompat.getColor(this, android.R.color.system_accent1_500) and 0x00FFFFFF
+                    } catch (_: Exception) {
+                        0
+                    }
+                } else {
+                    0
+                }
+                result.success(mapOf("colorScheme" to colorScheme, "accentColor" to accent))
             } else {
                 result.notImplemented()
             }

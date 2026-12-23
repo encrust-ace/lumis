@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'app/lumis_app.dart';
+import 'app/system_theme.dart';
 import 'core/engine/lumis_engine.dart';
 import 'data/registry/device_registry.dart';
 import 'features/effects/monitor_sync_controller.dart';
@@ -40,6 +41,7 @@ Future<void> main() async {
   final registryFile = await _resolveRegistryFile();
   final monitorSyncFile = File('${registryFile.parent.path}/monitor_sync.json');
 
+  final systemTheme = SystemThemeController();
   final controller = RoomController(
     registry: JsonFileDeviceRegistry(registryFile),
     engine: LumisEngineController(),
@@ -47,8 +49,15 @@ Future<void> main() async {
   );
   final monitorSync = MonitorSyncController(configFile: monitorSyncFile);
 
+  await systemTheme.init();
   await controller.init();
   await monitorSync.init();
 
-  runApp(LumisApp(controller: controller, monitorSync: monitorSync));
+  runApp(
+    LumisApp(
+      controller: controller,
+      monitorSync: monitorSync,
+      systemTheme: systemTheme,
+    ),
+  );
 }

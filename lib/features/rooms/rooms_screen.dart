@@ -37,14 +37,14 @@ class RoomsScreen extends StatelessWidget {
                 width: 64,
                 height: 64,
                 decoration: BoxDecoration(
-                  color: LumisTheme.surfaceHigh,
+                  color: Theme.of(context).colorScheme.surfaceContainerHigh,
                   borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: LumisTheme.border),
+                  border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.meeting_room_outlined,
                   size: 30,
-                  color: LumisTheme.accent,
+                  color: Theme.of(context).colorScheme.primary,
                 ),
               ),
               const SizedBox(height: 16),
@@ -54,10 +54,10 @@ class RoomsScreen extends StatelessWidget {
                     ?.copyWith(fontWeight: FontWeight.w600),
               ),
               const SizedBox(height: 6),
-              const Text(
+              Text(
                 'Create a room, scan your LAN for WLED and WiZ lights, or add a device manually.',
                 textAlign: TextAlign.center,
-                style: TextStyle(color: LumisTheme.textMuted),
+                style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
               ),
               const SizedBox(height: 22),
               Wrap(
@@ -139,7 +139,7 @@ class RoomsScreen extends StatelessWidget {
                 label: const Text('Room'),
                 onPressed: () =>
                     showRoomEditorDialog(context, controller: controller),
-                side: const BorderSide(color: LumisTheme.border),
+                side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
               ),
             ],
           ),
@@ -168,7 +168,7 @@ class RoomsScreen extends StatelessWidget {
                             : '$onCount of ${devices.length} on'
                                   '${rooms.length > 1 ? ' · drag handle or ⋮ to move' : ''}',
                         style: Theme.of(context).textTheme.bodySmall
-                            ?.copyWith(color: LumisTheme.textMuted),
+                            ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
                       ),
                     ],
                   ),
@@ -182,10 +182,10 @@ class RoomsScreen extends StatelessWidget {
                     },
                   ),
                 PopupMenuButton<String>(
-                  icon: const Icon(
+                  icon: Icon(
                     Icons.more_vert,
                     size: 18,
-                    color: LumisTheme.textMuted,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
                   onSelected: (action) async {
                     if (action == 'rename') {
@@ -276,7 +276,7 @@ class RoomsScreen extends StatelessWidget {
           Text(
             'SCENES',
             style: Theme.of(context).textTheme.labelSmall
-                ?.copyWith(color: LumisTheme.textMuted, letterSpacing: 1.2),
+                ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant, letterSpacing: 1.2),
           ),
           const SizedBox(height: 8),
           Wrap(
@@ -299,7 +299,7 @@ class RoomsScreen extends StatelessWidget {
                     LumisHaptics.confirm();
                     controller.applyScene(scene);
                   },
-                  side: const BorderSide(color: LumisTheme.border),
+                  side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
                 ),
             ],
           ),
@@ -312,7 +312,7 @@ class RoomsScreen extends StatelessWidget {
             Text(
               'LIGHTS (${devices.length})',
               style: Theme.of(context).textTheme.labelSmall
-                  ?.copyWith(color: LumisTheme.textMuted, letterSpacing: 1.2),
+                  ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant, letterSpacing: 1.2),
             ),
             const Spacer(),
             TextButton.icon(
@@ -337,9 +337,9 @@ class RoomsScreen extends StatelessWidget {
               padding: const EdgeInsets.all(20),
               child: Column(
                 children: [
-                  const Text(
+                  Text(
                     'No lights in this room yet.',
-                    style: TextStyle(color: LumisTheme.textMuted),
+                    style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
                   ),
                   const SizedBox(height: 12),
                   Wrap(
@@ -408,7 +408,7 @@ class _RoomTabChip extends StatelessWidget {
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(10),
             border: hovering
-                ? Border.all(color: LumisTheme.accent, width: 2)
+                ? Border.all(color: Theme.of(context).colorScheme.primary, width: 2)
                 : null,
           ),
           child: ChoiceChip(
@@ -419,7 +419,7 @@ class _RoomTabChip extends StatelessWidget {
             onSelected: (_) => onTap(),
             showCheckmark: false,
             side: BorderSide(
-              color: hovering ? LumisTheme.accent : LumisTheme.border,
+              color: hovering ? Theme.of(context).colorScheme.primary : Theme.of(context).colorScheme.outlineVariant,
             ),
           ),
         );
@@ -465,9 +465,9 @@ class _DeviceTile extends StatelessWidget {
                         vertical: 8,
                       ),
                       decoration: BoxDecoration(
-                        color: LumisTheme.surfaceHigh,
+                        color: Theme.of(context).colorScheme.surfaceContainerHigh,
                         borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: LumisTheme.accent),
+                        border: Border.all(color: Theme.of(context).colorScheme.primary),
                         boxShadow: [
                           BoxShadow(
                             color: Colors.black.withValues(alpha: 0.4),
@@ -483,13 +483,13 @@ class _DeviceTile extends StatelessWidget {
                                 ? Icons.linear_scale
                                 : Icons.lightbulb_outline,
                             size: 16,
-                            color: LumisTheme.accent,
+                            color: Theme.of(context).colorScheme.primary,
                           ),
                           const SizedBox(width: 8),
                           Text(
                             device.name,
-                            style: const TextStyle(
-                              color: LumisTheme.textPrimary,
+                            style: TextStyle(
+                              color: Theme.of(context).colorScheme.onSurface,
                               fontWeight: FontWeight.w600,
                               fontSize: 13,
                             ),
@@ -498,14 +498,14 @@ class _DeviceTile extends StatelessWidget {
                       ),
                     ),
                   ),
-                  child: const Padding(
+                  child: Padding(
                     padding: EdgeInsets.symmetric(horizontal: 4, vertical: 8),
                     child: Tooltip(
                       message: 'Drag onto a room tab to move',
                       child: Icon(
                         Icons.drag_indicator,
                         size: 18,
-                        color: LumisTheme.textMuted,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
                     ),
                   ),
@@ -518,9 +518,9 @@ class _DeviceTile extends StatelessWidget {
                     shape: BoxShape.circle,
                     color: isOn
                         ? swatch.withValues(alpha: 0.25)
-                        : LumisTheme.surfaceHigh,
+                        : Theme.of(context).colorScheme.surfaceContainerHigh,
                     border: Border.all(
-                      color: isOn ? swatch : LumisTheme.border,
+                      color: isOn ? swatch : Theme.of(context).colorScheme.outlineVariant,
                       width: 1.5,
                     ),
                   ),
@@ -529,7 +529,7 @@ class _DeviceTile extends StatelessWidget {
                         ? Icons.linear_scale
                         : Icons.lightbulb_outline,
                     size: 18,
-                    color: isOn ? swatch : LumisTheme.textMuted,
+                    color: isOn ? swatch : Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -547,7 +547,7 @@ class _DeviceTile extends StatelessWidget {
                         '${device.protocol.name.toUpperCase()} · ${device.host}'
                         '${device.capabilities.supportsDdp ? ' · ${device.capabilities.pixelCount}px DDP' : ''}',
                         style: Theme.of(context).textTheme.bodySmall
-                            ?.copyWith(color: LumisTheme.textMuted),
+                            ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
                       ),
                     ],
                   ),
@@ -560,10 +560,10 @@ class _DeviceTile extends StatelessWidget {
                   },
                 ),
                 PopupMenuButton<String>(
-                  icon: const Icon(
+                  icon: Icon(
                     Icons.more_vert,
                     size: 18,
-                    color: LumisTheme.textMuted,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
                   onSelected: (action) async {
                     if (action == 'move') {
@@ -658,7 +658,7 @@ class _DeviceTile extends StatelessWidget {
                       '${(device.state.brightness / 255 * 100).round()}%',
                       textAlign: TextAlign.right,
                       style: Theme.of(context).textTheme.labelSmall
-                          ?.copyWith(color: LumisTheme.textMuted),
+                          ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
                     ),
                   ),
                 ],
@@ -821,7 +821,7 @@ class ReachabilityBadge extends StatelessWidget {
       ReachabilityStatus.lanOnly => ('LAN-only', LumisTheme.lanBlue),
       ReachabilityStatus.timeout => ('Timeout', LumisTheme.warnAmber),
       ReachabilityStatus.offline => ('Offline', LumisTheme.errRed),
-      ReachabilityStatus.unknown => ('Unknown', LumisTheme.textMuted),
+      ReachabilityStatus.unknown => ('Unknown', Theme.of(context).colorScheme.onSurfaceVariant),
     };
 
     return Container(

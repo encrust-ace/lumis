@@ -55,7 +55,6 @@ class _RoomEditorDialogState extends State<_RoomEditorDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      backgroundColor: LumisTheme.surface,
       insetPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 24),
       contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
       title: Text(widget.title),
@@ -237,7 +236,6 @@ class _DeviceEditorDialogState extends State<_DeviceEditorDialog> {
     };
 
     return AlertDialog(
-      backgroundColor: LumisTheme.surface,
       insetPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 24),
       contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
       title: Text(_isEditing ? 'Edit Device' : 'Add Device'),
@@ -259,7 +257,7 @@ class _DeviceEditorDialogState extends State<_DeviceEditorDialog> {
               Text(
                 'Protocol',
                 style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                      color: LumisTheme.textMuted,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
               ),
               const SizedBox(height: 8),
@@ -496,7 +494,6 @@ class _ScanLanDialogState extends State<_ScanLanDialog> {
   Widget build(BuildContext context) {
     final remaining = _found.where((d) => !_addedIds.contains(d.id)).toList();
     return AlertDialog(
-      backgroundColor: LumisTheme.surface,
       insetPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 24),
       contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
       title: const Text('Scan Local Network'),
@@ -511,15 +508,15 @@ class _ScanLanDialogState extends State<_ScanLanDialog> {
               style: Theme.of(context)
                   .textTheme
                   .bodySmall
-                  ?.copyWith(color: LumisTheme.textMuted),
+                  ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
             ),
             const SizedBox(height: 8),
             LinearProgressIndicator(value: _scanning ? _progress : 1),
             const SizedBox(height: 16),
             if (_found.isEmpty && !_scanning)
-              const Text(
+              Text(
                 'You can also add WLED, WiZ, or ESPHome devices manually by IP.',
-                style: TextStyle(color: LumisTheme.textMuted, fontSize: 13),
+                style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 13),
               )
             else
               ConstrainedBox(
@@ -581,7 +578,6 @@ Future<bool> confirmRemoveDevice(
   final result = await showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
-      backgroundColor: LumisTheme.surface,
       title: const Text('Remove device?'),
       content: Text(
         'Remove "${device.name}" (${device.host}) from your local registry?',
@@ -618,7 +614,6 @@ Future<bool> confirmRemoveRoom(
   final result = await showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
-      backgroundColor: LumisTheme.surface,
       title: const Text('Delete room?'),
       content: Text(detail),
       actions: [
@@ -650,7 +645,6 @@ Future<void> showMoveDeviceDialog(
   final movedTo = await showDialog<String>(
     context: context,
     builder: (ctx) => AlertDialog(
-      backgroundColor: LumisTheme.surface,
       insetPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 24),
       contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
       title: Text('Move "${device.name}"'),
@@ -660,9 +654,9 @@ Future<void> showMoveDeviceDialog(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Text(
+            Text(
               'Choose a destination room',
-              style: TextStyle(color: LumisTheme.textMuted, fontSize: 13),
+              style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 13),
             ),
             const SizedBox(height: 12),
             ConstrainedBox(
@@ -677,14 +671,14 @@ Future<void> showMoveDeviceDialog(
                       ),
                       selected: room.id == device.roomId,
                       selectedTileColor:
-                          LumisTheme.accent.withValues(alpha: 0.12),
+                          Theme.of(context).colorScheme.primary.withValues(alpha: 0.12),
                       leading: Icon(
                         room.id == device.roomId
                             ? Icons.check_circle
                             : Icons.meeting_room_outlined,
                         color: room.id == device.roomId
-                            ? LumisTheme.accent
-                            : LumisTheme.textMuted,
+                            ? Theme.of(context).colorScheme.primary
+                            : Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
                       title: Text(room.name),
                       subtitle: Text(
@@ -699,9 +693,9 @@ Future<void> showMoveDeviceDialog(
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(10),
                     ),
-                    leading: const Icon(
+                    leading: Icon(
                       Icons.add_circle_outline,
-                      color: LumisTheme.accent,
+                      color: Theme.of(context).colorScheme.primary,
                     ),
                     title: const Text('New room & move here…'),
                     onTap: () => Navigator.pop(ctx, '__new__'),

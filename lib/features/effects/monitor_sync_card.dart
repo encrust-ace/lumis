@@ -70,10 +70,10 @@ class _LinuxMonitorSyncCardState extends State<_LinuxMonitorSyncCard> {
           children: [
             Row(
               children: [
-                const Icon(
+                Icon(
                   Icons.desktop_windows_outlined,
                   size: 18,
-                  color: LumisTheme.accent,
+                  color: Theme.of(context).colorScheme.primary,
                 ),
                 const SizedBox(width: 8),
                 Expanded(
@@ -91,8 +91,8 @@ class _LinuxMonitorSyncCardState extends State<_LinuxMonitorSyncCard> {
                         ms.running
                             ? '${ms.actualFps.toStringAsFixed(1)} FPS · ${ms.enabledTargets.length} synced · ${ms.totalEnabledLeds} LEDs'
                             : 'Wayland/PipeWire · ${targets.length} light${targets.length == 1 ? '' : 's'} configured',
-                        style: const TextStyle(
-                          color: LumisTheme.textMuted,
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
                           fontSize: 12,
                         ),
                       ),
@@ -141,7 +141,7 @@ class _LinuxMonitorSyncCardState extends State<_LinuxMonitorSyncCard> {
                 Text(
                   'SYNCED LIGHTS',
                   style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        color: LumisTheme.textMuted,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                         letterSpacing: 1.2,
                       ),
                 ),
@@ -158,11 +158,11 @@ class _LinuxMonitorSyncCardState extends State<_LinuxMonitorSyncCard> {
               ],
             ),
             if (targets.isEmpty)
-              const Padding(
+              Padding(
                 padding: EdgeInsets.only(bottom: 8),
                 child: Text(
                   'Add your monitor backlight strip, vertical stands, or side desk strips.',
-                  style: TextStyle(color: LumisTheme.textMuted, fontSize: 12),
+                  style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12),
                 ),
               )
             else
@@ -192,8 +192,8 @@ class _LinuxMonitorSyncCardState extends State<_LinuxMonitorSyncCard> {
               const SizedBox(height: 4),
               Text(
                 'Phone remote API: ${ms.localIp}:${ms.remotePort}',
-                style: const TextStyle(
-                  color: LumisTheme.textMuted,
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                   fontSize: 11,
                 ),
               ),
@@ -215,7 +215,7 @@ class _LinuxMonitorSyncCardState extends State<_LinuxMonitorSyncCard> {
                 Text(
                   'PERIMETER LEDS',
                   style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        color: LumisTheme.textMuted,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                         letterSpacing: 1.1,
                       ),
                 ),
@@ -346,9 +346,9 @@ class _SyncedZoneTile extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.fromLTRB(10, 6, 4, 6),
       decoration: BoxDecoration(
-        color: LumisTheme.surfaceHigh,
+        color: Theme.of(context).colorScheme.surfaceContainerHigh,
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: LumisTheme.border),
+        border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
       ),
       child: Column(
         children: [
@@ -370,8 +370,8 @@ class _SyncedZoneTile extends StatelessWidget {
                       Text(
                         '${target.role.label} · ${target.feel.label} · ${(target.brightnessScale * 100).round()}%'
                         '${target.protocol == LightProtocol.wled ? ' · ${target.ledCount}px' : ' · WiZ'}',
-                        style: const TextStyle(
-                          color: LumisTheme.textMuted,
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
                           fontSize: 11,
                         ),
                       ),
@@ -381,10 +381,10 @@ class _SyncedZoneTile extends StatelessWidget {
               ),
               Switch(value: target.enabled, onChanged: onToggle),
               PopupMenuButton<String>(
-                icon: const Icon(
+                icon: Icon(
                   Icons.more_vert,
                   size: 16,
-                  color: LumisTheme.textMuted,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
                 onSelected: (v) {
                   if (v == 'edit') onEdit();
@@ -553,7 +553,6 @@ class _ZoneEditorDialogState extends State<_ZoneEditorDialog> {
         (widget.existing?.protocol ?? currentDevice?.protocol) == LightProtocol.wled;
 
     return AlertDialog(
-      backgroundColor: LumisTheme.surface,
       insetPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 24),
       contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
       title: Text(isEditing ? 'Edit Sync Zone' : 'Add Light to Sync'),
@@ -566,9 +565,9 @@ class _ZoneEditorDialogState extends State<_ZoneEditorDialog> {
             children: [
               if (!isEditing) ...[
                 if (_available.isEmpty)
-                  const Text(
+                  Text(
                     'Add a WLED or WiZ light in Rooms first.',
-                    style: TextStyle(color: LumisTheme.textMuted),
+                    style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
                   )
                 else
                   DropdownMenu<String>(
@@ -608,7 +607,7 @@ class _ZoneEditorDialogState extends State<_ZoneEditorDialog> {
               const SizedBox(height: 6),
               Text(
                 _role.description,
-                style: const TextStyle(color: LumisTheme.textMuted, fontSize: 12),
+                style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12),
               ),
               const SizedBox(height: 14),
               Text(
@@ -616,7 +615,7 @@ class _ZoneEditorDialogState extends State<_ZoneEditorDialog> {
                 style: Theme.of(context)
                     .textTheme
                     .labelMedium
-                    ?.copyWith(color: LumisTheme.textMuted),
+                    ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
               ),
               const SizedBox(height: 6),
               SizedBox(
@@ -735,10 +734,10 @@ class _AndroidRemoteMonitorSyncCardState
           children: [
             Row(
               children: [
-                const Icon(
+                Icon(
                   Icons.desktop_windows_outlined,
                   size: 18,
-                  color: LumisTheme.accent,
+                  color: Theme.of(context).colorScheme.primary,
                 ),
                 const SizedBox(width: 8),
                 Expanded(
@@ -762,8 +761,8 @@ class _AndroidRemoteMonitorSyncCardState
                         : savedHost.isNotEmpty
                         ? '$savedHost:${ms.remotePort}'
                         : 'Remote toggle over same Wi-Fi/LAN',
-                    style: const TextStyle(
-                      color: LumisTheme.textMuted,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
                       fontSize: 12,
                     ),
                     overflow: TextOverflow.ellipsis,
@@ -872,7 +871,7 @@ class _MonitorPerimeterPreview extends StatelessWidget {
     return Container(
       height: 88,
       decoration: BoxDecoration(
-        color: LumisTheme.bg,
+        color: Theme.of(context).colorScheme.surfaceContainerLowest,
         borderRadius: BorderRadius.circular(10),
       ),
       child: Column(
@@ -898,12 +897,12 @@ class _MonitorPerimeterPreview extends StatelessWidget {
                     ],
                   ),
                 ),
-                const Expanded(
+                Expanded(
                   child: Center(
                     child: Text(
                       'MONITOR',
                       style: TextStyle(
-                        color: LumisTheme.textMuted,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                         fontSize: 10,
                         letterSpacing: 2,
                       ),
@@ -955,7 +954,7 @@ class _EdgeCountField extends StatelessWidget {
         children: [
           Text(
             label,
-            style: const TextStyle(color: LumisTheme.textMuted, fontSize: 11),
+            style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 11),
           ),
           const SizedBox(height: 2),
           Row(
@@ -1011,7 +1010,7 @@ class _SyncSlider extends StatelessWidget {
           width: 78,
           child: Text(
             label,
-            style: const TextStyle(color: LumisTheme.textMuted, fontSize: 12),
+            style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12),
           ),
         ),
         Expanded(
