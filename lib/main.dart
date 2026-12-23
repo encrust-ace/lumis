@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'app/lumis_app.dart';
 import 'core/engine/lumis_engine.dart';
 import 'data/registry/device_registry.dart';
+import 'features/effects/monitor_sync_controller.dart';
 import 'features/rooms/room_controller.dart';
 
 const _storageChannel = MethodChannel('uk.encrustace.lumis/storage');
@@ -37,12 +38,17 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   final registryFile = await _resolveRegistryFile();
+  final monitorSyncFile = File('${registryFile.parent.path}/monitor_sync.json');
+
   final controller = RoomController(
     registry: JsonFileDeviceRegistry(registryFile),
     engine: LumisEngineController(),
     useMockDrivers: false,
   );
-  await controller.init();
+  final monitorSync = MonitorSyncController(configFile: monitorSyncFile);
 
-  runApp(LumisApp(controller: controller));
+  await controller.init();
+  await monitorSync.init();
+
+  runApp(LumisApp(controller: controller, monitorSync: monitorSync));
 }

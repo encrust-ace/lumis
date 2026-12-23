@@ -3,6 +3,7 @@
 #include <flutter_linux/flutter_linux.h>
 
 #include "flutter/generated_plugin_registrant.h"
+#include "screen_capture.h"
 
 struct _MyApplication {
   GtkApplication parent_instance;
@@ -68,6 +69,7 @@ static void my_application_activate(GApplication* application) {
   gtk_widget_realize(GTK_WIDGET(view));
 
   fl_register_plugins(FL_PLUGIN_REGISTRY(view));
+  screen_capture_register(view);
 
   gtk_widget_grab_focus(GTK_WIDGET(view));
 }
@@ -104,10 +106,7 @@ static void my_application_startup(GApplication* application) {
 
 // Implements GApplication::shutdown.
 static void my_application_shutdown(GApplication* application) {
-  // MyApplication* self = MY_APPLICATION(object);
-
-  // Perform any actions required at application shutdown.
-
+  screen_capture_shutdown();
   G_APPLICATION_CLASS(my_application_parent_class)->shutdown(application);
 }
 

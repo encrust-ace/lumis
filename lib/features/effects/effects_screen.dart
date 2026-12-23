@@ -11,6 +11,8 @@ import '../../core/models/device.dart';
 import '../../core/models/scene.dart';
 import '../rooms/room_controller.dart';
 import '../rooms/rooms_screen.dart';
+import 'monitor_sync_card.dart';
+import 'monitor_sync_controller.dart';
 
 const _effectColors = <RgbColor>[
   RgbColor(72, 180, 255),
@@ -21,9 +23,14 @@ const _effectColors = <RgbColor>[
 ];
 
 class EffectsScreen extends StatelessWidget {
-  const EffectsScreen({super.key, required this.controller});
+  const EffectsScreen({
+    super.key,
+    required this.controller,
+    this.monitorSync,
+  });
 
   final RoomController controller;
+  final MonitorSyncController? monitorSync;
 
   String _roomNameFor(String roomId) {
     for (final r in controller.rooms) {
@@ -50,6 +57,15 @@ class EffectsScreen extends StatelessWidget {
         return ListView(
           padding: const EdgeInsets.fromLTRB(10, 8, 10, 24),
           children: [
+            // 0. Native Linux Monitor Backlight Sync (or Android remote toggle)
+            if (monitorSync != null) ...[
+              MonitorSyncCard(
+                monitorSync: monitorSync!,
+                roomController: controller,
+              ),
+              const SizedBox(height: 12),
+            ],
+
             // 1. Live preview + target status
             Card(
               child: Padding(

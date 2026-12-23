@@ -3,15 +3,21 @@ import 'package:material_ui/material_ui.dart';
 import '../core/haptics/lumis_haptics.dart';
 import '../features/diagnostics/diagnostics_screen.dart';
 import '../features/effects/effects_screen.dart';
+import '../features/effects/monitor_sync_controller.dart';
 import '../features/rooms/device_dialogs.dart';
 import '../features/rooms/room_controller.dart';
 import '../features/rooms/rooms_screen.dart';
 import 'theme.dart';
 
 class LumisApp extends StatelessWidget {
-  const LumisApp({super.key, required this.controller});
+  const LumisApp({
+    super.key,
+    required this.controller,
+    this.monitorSync,
+  });
 
   final RoomController controller;
+  final MonitorSyncController? monitorSync;
 
   @override
   Widget build(BuildContext context) {
@@ -19,15 +25,16 @@ class LumisApp extends StatelessWidget {
       title: 'Lumis',
       debugShowCheckedModeBanner: false,
       theme: LumisTheme.dark(),
-      home: _LumisShell(controller: controller),
+      home: _LumisShell(controller: controller, monitorSync: monitorSync),
     );
   }
 }
 
 class _LumisShell extends StatefulWidget {
-  const _LumisShell({required this.controller});
+  const _LumisShell({required this.controller, this.monitorSync});
 
   final RoomController controller;
+  final MonitorSyncController? monitorSync;
 
   @override
   State<_LumisShell> createState() => _LumisShellState();
@@ -64,7 +71,10 @@ class _LumisShellState extends State<_LumisShell> with WidgetsBindingObserver {
         final wide = MediaQuery.sizeOf(context).width >= 760;
         final body = switch (_index) {
           0 => RoomsScreen(controller: widget.controller),
-          1 => EffectsScreen(controller: widget.controller),
+          1 => EffectsScreen(
+            controller: widget.controller,
+            monitorSync: widget.monitorSync,
+          ),
           _ => DiagnosticsScreen(controller: widget.controller),
         };
 
