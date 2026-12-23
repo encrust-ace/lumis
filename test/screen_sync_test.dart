@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lumis/core/engine/monitor_sync_remote.dart';
 import 'package:lumis/core/engine/screen_sync_sampler.dart';
+import 'package:lumis/core/models/device.dart';
 
 void main() {
   group('ScreenSyncSampler', () {
@@ -66,6 +67,77 @@ void main() {
       await server.start();
       await server.stop();
       expect(server.isRunning, isFalse);
+    });
+
+    test('processZone samples left/right stands, wings, and ambient separately',
+        () {
+      const w = 20;
+      const h = 10;
+      final frame = Uint8List(w * h * 3);
+      // Left half pure red, right half pure blue
+      for (var y = 0; y < h; y++) {
+        for (var x = 0; x < w; x++) {
+          final idx = (y * w + x) * 3;
+          if (x < w ~/ 2) {
+            frame[idx] = 255;
+          } else {
+            frame[idx + 2] = 255;
+          }
+        }
+      }
+
+      const cfg = ScreenSyncConfig(autoCropBlackBars: false, gamma: 1.0);
+      final leftWing = ScreenSyncSampler().processZone(
+        frame,
+        w,
+        h,
+        cfg,
+        const SyncZoneTarget(
+          deviceId: 'lw',
+          name: 'Left Desk',
+          protocol: LightProtocol.wled,
+          host: '192.168.1.2',
+          ledCount: 10,
+          role: SyncZoneRole.leftWing,
+          brightnessScale: 0.7,
+          feel: SyncResponseFeel.soft,
+        ),
+      );
+      expect(leftWing.length, 30);
+      // Monitor-facing end (last LED) is brightest red; far end tapers smoothly.
+      expect(leftWing[27], greaterThan(leftWing[29]));
+      expect(leftWing[27], greaterThan(leftWing[0]));
+
+      final rightStand = ScreenSyncSampler().processZone(
+        frame,
+        w,
+        h,
+        cfg,
+        const SyncZoneTarget(
+          deviceId: 'rs',
+          name: 'Right Stand',
+          protocol: LightProtocol.wled,
+          host: '192.168.1.3',
+          ledCount: 8,
+          role: SyncZoneRole.rightStand,
+          brightnessScale: 0.85,
+          feel: SyncResponseFeel.balanced,
+        ),
+      );
+      expect(rightStand.length, 24);
+      expect(rightStand[2], greaterThan(rightStand[0])); // predominantly blue
+    });
+
+    test('ScreenSyncConfig migrates legacy single-strip JSON into perimeter target',
+        () {
+      final cfg = ScreenSyncConfig.fromJson({
+        'wled_ip': '192.168.168.100',
+        'layout': {'right': 19, 'top': 36, 'left': 19, 'bottom': 30},
+      });
+      expect(cfg.targets.length, 1);
+      expect(cfg.targets.single.role, SyncZoneRole.perimeter);
+      expect(cfg.targets.single.host, '192.168.168.100');
+      expect(cfg.targets.single.ledCount, 104);
     });
   });
 }

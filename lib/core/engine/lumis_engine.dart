@@ -41,7 +41,7 @@ class LumisEngineController {
   bool get isInitialized => _initialized;
 
   Future<void> init({
-    int targetFps = 45,
+    int targetFps = 30,
     EffectMode effectMode = EffectMode.scroll,
     RgbColor primaryColor = const RgbColor(72, 180, 255),
     int brightness = 210,

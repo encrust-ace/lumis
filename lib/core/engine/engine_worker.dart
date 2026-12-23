@@ -27,7 +27,7 @@ Future<void> engineWorkerMain(SendPort uiPort) async {
   final nativeDsp = NativeDspBridge.tryLoad();
 
   bool running = false;
-  int targetFps = 45;
+  int targetFps = 30;
   EffectMode activeEffect = EffectMode.scroll;
   RgbColor primaryColor = const RgbColor(72, 180, 255);
   int brightness = 210;
@@ -284,7 +284,7 @@ Future<void> engineWorkerMain(SendPort uiPort) async {
       final fpsChanged =
           message.targetFps != null && message.targetFps != targetFps;
       if (message.targetFps != null) {
-        targetFps = message.targetFps!.clamp(10, 120);
+        targetFps = message.targetFps!.clamp(10, 40);
       }
       if (message.effectMode != null) activeEffect = message.effectMode!;
       if (message.primaryColor != null) primaryColor = message.primaryColor!;

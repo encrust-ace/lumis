@@ -449,9 +449,9 @@ class EffectsScreen extends StatelessWidget {
                       label: 'Target FPS',
                       valueText: '${controller.targetFps} FPS',
                       value: controller.targetFps.toDouble(),
-                      min: 20,
-                      max: 60,
-                      divisions: 8,
+                      min: 15,
+                      max: 40,
+                      divisions: 5,
                       onChanged: (v) {
                         final fps = v.round();
                         LumisHaptics.fpsDetent(fps);

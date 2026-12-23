@@ -43,7 +43,7 @@ class RoomController extends ChangeNotifier {
   String _selectedRoomId = '';
   bool _loaded = false;
   bool _haReachable = false;
-  int _targetFps = 45;
+  int _targetFps = 30;
   EffectMode _activeEffect = EffectMode.scroll;
   RgbColor _effectColor = const RgbColor(72, 180, 255);
   int _effectBrightness = 210;
@@ -438,7 +438,7 @@ class RoomController extends ChangeNotifier {
   }
 
   void setTargetFps(int fps) {
-    _targetFps = fps.clamp(15, 90);
+    _targetFps = fps.clamp(15, 40);
     _engine.configure(targetFps: _targetFps);
     notifyListeners();
   }

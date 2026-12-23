@@ -9,7 +9,7 @@ import '../../core/models/device.dart';
 import '../rooms/room_controller.dart';
 import 'monitor_sync_controller.dart';
 
-/// Native Linux Monitor Ambilight Sync card (and Android LAN Remote Toggle).
+/// Native Linux multi-zone Monitor Sync card (and Android LAN Remote Toggle).
 class MonitorSyncCard extends StatelessWidget {
   const MonitorSyncCard({
     super.key,
@@ -57,9 +57,10 @@ class _LinuxMonitorSyncCardState extends State<_LinuxMonitorSyncCard> {
   Widget build(BuildContext context) {
     final ms = widget.monitorSync;
     final cfg = ms.config;
-    final wledDevices = widget.roomController.devices
-        .where((d) => d.protocol == LightProtocol.wled)
-        .toList(growable: false);
+    final targets = cfg.targets;
+    final perimeterPreview = ms.previewLeds;
+
+    final hasPerimeter = targets.any((t) => t.role == SyncZoneRole.perimeter);
 
     return Card(
       child: Padding(
@@ -69,8 +70,11 @@ class _LinuxMonitorSyncCardState extends State<_LinuxMonitorSyncCard> {
           children: [
             Row(
               children: [
-                const Icon(Icons.desktop_windows_outlined,
-                    size: 18, color: LumisTheme.accent),
+                const Icon(
+                  Icons.desktop_windows_outlined,
+                  size: 18,
+                  color: LumisTheme.accent,
+                ),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Column(
@@ -85,8 +89,8 @@ class _LinuxMonitorSyncCardState extends State<_LinuxMonitorSyncCard> {
                       ),
                       Text(
                         ms.running
-                            ? 'Native Wayland/PipeWire · ${ms.actualFps.toStringAsFixed(1)} FPS · ${cfg.layout.totalLeds} LEDs'
-                            : 'Native Wayland/PipeWire · ${cfg.layout.totalLeds} LEDs',
+                            ? '${ms.actualFps.toStringAsFixed(1)} FPS · ${ms.enabledTargets.length} synced · ${ms.totalEnabledLeds} LEDs'
+                            : 'Wayland/PipeWire · ${targets.length} light${targets.length == 1 ? '' : 's'} configured',
                         style: const TextStyle(
                           color: LumisTheme.textMuted,
                           fontSize: 12,
@@ -122,44 +126,70 @@ class _LinuxMonitorSyncCardState extends State<_LinuxMonitorSyncCard> {
                 ),
               ),
             ],
-            if (ms.running && ms.previewLeds.isNotEmpty) ...[
+            if (ms.running && perimeterPreview.isNotEmpty) ...[
               const SizedBox(height: 12),
               _MonitorPerimeterPreview(
-                rgb: ms.previewLeds,
+                rgb: perimeterPreview,
                 layout: cfg.layout,
               ),
             ],
             const SizedBox(height: 12),
-            if (wledDevices.isEmpty)
-              const Text(
-                'Add a WLED strip in Rooms to use Monitor Sync.',
-                style: TextStyle(color: LumisTheme.textMuted, fontSize: 12),
+
+            // Synced Lights header + Add button
+            Row(
+              children: [
+                Text(
+                  'SYNCED LIGHTS',
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: LumisTheme.textMuted,
+                        letterSpacing: 1.2,
+                      ),
+                ),
+                const Spacer(),
+                TextButton.icon(
+                  onPressed: () => _showZoneEditorDialog(
+                    context,
+                    monitorSync: ms,
+                    roomController: widget.roomController,
+                  ),
+                  icon: const Icon(Icons.add, size: 16),
+                  label: const Text('Add light'),
+                ),
+              ],
+            ),
+            if (targets.isEmpty)
+              const Padding(
+                padding: EdgeInsets.only(bottom: 8),
+                child: Text(
+                  'Add your monitor backlight strip, vertical stands, or side desk strips.',
+                  style: TextStyle(color: LumisTheme.textMuted, fontSize: 12),
+                ),
               )
             else
-              DropdownMenu<String>(
-                initialSelection:
-                    wledDevices.any((d) => d.host == cfg.wledIp)
-                        ? wledDevices
-                            .firstWhere((d) => d.host == cfg.wledIp)
-                            .id
-                        : null,
-                expandedInsets: EdgeInsets.zero,
-                label: const Text('Target WLED Strip'),
-                dropdownMenuEntries: [
-                  for (final d in wledDevices)
-                    DropdownMenuEntry(
-                      value: d.id,
-                      label: '${d.name} (${d.host})',
-                    ),
-                ],
-                onSelected: (id) {
-                  if (id == null) return;
-                  final device = wledDevices.firstWhere((d) => d.id == id);
-                  ms.bindTargetDevice(device);
-                },
-              ),
+              for (final t in targets) ...[
+                _SyncedZoneTile(
+                  target: t,
+                  previewRgb: ms.running ? ms.previewFor(t.deviceId) : null,
+                  onToggle: (v) {
+                    LumisHaptics.toggle();
+                    ms.toggleTarget(t.deviceId, v);
+                  },
+                  onEdit: () => _showZoneEditorDialog(
+                    context,
+                    monitorSync: ms,
+                    roomController: widget.roomController,
+                    existing: t,
+                  ),
+                  onRemove: () {
+                    LumisHaptics.destructive();
+                    ms.removeTarget(t.deviceId);
+                  },
+                ),
+                const SizedBox(height: 6),
+              ],
+
             if (ms.localIp != null) ...[
-              const SizedBox(height: 8),
+              const SizedBox(height: 4),
               Text(
                 'Phone remote API: ${ms.localIp}:${ms.remotePort}',
                 style: const TextStyle(
@@ -176,47 +206,75 @@ class _LinuxMonitorSyncCardState extends State<_LinuxMonitorSyncCard> {
                   _showTuning ? Icons.expand_less : Icons.tune,
                   size: 16,
                 ),
-                label: Text(_showTuning ? 'Hide tuning' : 'Layout & tuning'),
+                label: Text(_showTuning ? 'Hide tuning' : 'Sync tuning'),
               ),
             ),
             if (_showTuning) ...[
               const Divider(height: 12),
-              Row(
-                children: [
-                  _EdgeCountField(
-                    label: 'Right',
-                    value: cfg.layout.right,
-                    onChanged: (v) => ms.updateConfig(
-                      cfg.copyWith(layout: cfg.layout.copyWith(right: v)),
+              if (hasPerimeter) ...[
+                Text(
+                  'PERIMETER LEDS',
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: LumisTheme.textMuted,
+                        letterSpacing: 1.1,
+                      ),
+                ),
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    _EdgeCountField(
+                      label: 'Right',
+                      value: cfg.layout.right,
+                      onChanged: (v) => ms.updateConfig(
+                        cfg.copyWith(layout: cfg.layout.copyWith(right: v)),
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  _EdgeCountField(
-                    label: 'Top',
-                    value: cfg.layout.top,
-                    onChanged: (v) => ms.updateConfig(
-                      cfg.copyWith(layout: cfg.layout.copyWith(top: v)),
+                    const SizedBox(width: 8),
+                    _EdgeCountField(
+                      label: 'Top',
+                      value: cfg.layout.top,
+                      onChanged: (v) => ms.updateConfig(
+                        cfg.copyWith(layout: cfg.layout.copyWith(top: v)),
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  _EdgeCountField(
-                    label: 'Left',
-                    value: cfg.layout.left,
-                    onChanged: (v) => ms.updateConfig(
-                      cfg.copyWith(layout: cfg.layout.copyWith(left: v)),
+                    const SizedBox(width: 8),
+                    _EdgeCountField(
+                      label: 'Left',
+                      value: cfg.layout.left,
+                      onChanged: (v) => ms.updateConfig(
+                        cfg.copyWith(layout: cfg.layout.copyWith(left: v)),
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  _EdgeCountField(
-                    label: 'Bottom',
-                    value: cfg.layout.bottom,
-                    onChanged: (v) => ms.updateConfig(
-                      cfg.copyWith(layout: cfg.layout.copyWith(bottom: v)),
+                    const SizedBox(width: 8),
+                    _EdgeCountField(
+                      label: 'Bottom',
+                      value: cfg.layout.bottom,
+                      onChanged: (v) => ms.updateConfig(
+                        cfg.copyWith(layout: cfg.layout.copyWith(bottom: v)),
+                      ),
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                SwitchListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Reverse top strip'),
+                  value: cfg.reverseTop,
+                  onChanged: (v) =>
+                      ms.updateConfig(cfg.copyWith(reverseTop: v)),
+                ),
+                _SyncSlider(
+                  label: 'Bottom cov',
+                  valueText: '${(cfg.bottomCoverage * 100).round()}%',
+                  value: cfg.bottomCoverage,
+                  min: 0.3,
+                  max: 1.0,
+                  onChanged: (v) =>
+                      ms.updateConfig(cfg.copyWith(bottomCoverage: v)),
+                ),
+                const Divider(height: 12),
+              ],
               SwitchListTile(
                 dense: true,
                 contentPadding: EdgeInsets.zero,
@@ -224,13 +282,6 @@ class _LinuxMonitorSyncCardState extends State<_LinuxMonitorSyncCard> {
                 value: cfg.autoCropBlackBars,
                 onChanged: (v) =>
                     ms.updateConfig(cfg.copyWith(autoCropBlackBars: v)),
-              ),
-              SwitchListTile(
-                dense: true,
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Reverse top strip'),
-                value: cfg.reverseTop,
-                onChanged: (v) => ms.updateConfig(cfg.copyWith(reverseTop: v)),
               ),
               SwitchListTile(
                 dense: true,
@@ -245,8 +296,8 @@ class _LinuxMonitorSyncCardState extends State<_LinuxMonitorSyncCard> {
                 valueText: '${cfg.fps}',
                 value: cfg.fps.toDouble(),
                 min: 10,
-                max: 60,
-                divisions: 10,
+                max: 40,
+                divisions: 6,
                 onChanged: (v) => ms.updateConfig(cfg.copyWith(fps: v.round())),
               ),
               _SyncSlider(
@@ -266,19 +317,372 @@ class _LinuxMonitorSyncCardState extends State<_LinuxMonitorSyncCard> {
                 max: 2.5,
                 onChanged: (v) => ms.updateConfig(cfg.copyWith(gamma: v)),
               ),
-              _SyncSlider(
-                label: 'Bottom cov',
-                valueText: '${(cfg.bottomCoverage * 100).round()}%',
-                value: cfg.bottomCoverage,
-                min: 0.3,
-                max: 1.0,
-                onChanged: (v) =>
-                    ms.updateConfig(cfg.copyWith(bottomCoverage: v)),
-              ),
             ],
           ],
         ),
       ),
+    );
+  }
+}
+
+class _SyncedZoneTile extends StatelessWidget {
+  const _SyncedZoneTile({
+    required this.target,
+    required this.previewRgb,
+    required this.onToggle,
+    required this.onEdit,
+    required this.onRemove,
+  });
+
+  final SyncZoneTarget target;
+  final Uint8List? previewRgb;
+  final ValueChanged<bool> onToggle;
+  final VoidCallback onEdit;
+  final VoidCallback onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final pixels = previewRgb == null ? 0 : previewRgb!.length ~/ 3;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(10, 6, 4, 6),
+      decoration: BoxDecoration(
+        color: LumisTheme.surfaceHigh,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: LumisTheme.border),
+      ),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: InkWell(
+                  onTap: onEdit,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        target.name,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w500,
+                          fontSize: 13,
+                        ),
+                      ),
+                      Text(
+                        '${target.role.label} · ${target.feel.label} · ${(target.brightnessScale * 100).round()}%'
+                        '${target.protocol == LightProtocol.wled ? ' · ${target.ledCount}px' : ' · WiZ'}',
+                        style: const TextStyle(
+                          color: LumisTheme.textMuted,
+                          fontSize: 11,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              Switch(value: target.enabled, onChanged: onToggle),
+              PopupMenuButton<String>(
+                icon: const Icon(
+                  Icons.more_vert,
+                  size: 16,
+                  color: LumisTheme.textMuted,
+                ),
+                onSelected: (v) {
+                  if (v == 'edit') onEdit();
+                  if (v == 'remove') onRemove();
+                },
+                itemBuilder: (_) => const [
+                  PopupMenuItem(value: 'edit', child: Text('Edit zone')),
+                  PopupMenuItem(
+                    value: 'remove',
+                    child: Text(
+                      'Remove',
+                      style: TextStyle(color: LumisTheme.errRed),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          if (previewRgb != null &&
+              pixels > 0 &&
+              target.role != SyncZoneRole.perimeter) ...[
+            const SizedBox(height: 6),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(4),
+              child: SizedBox(
+                height: 6,
+                child: Row(
+                  children: [
+                    for (var i = 0; i < pixels && i < 32; i++)
+                      Expanded(
+                        child: Container(
+                          color: Color.fromARGB(
+                            255,
+                            previewRgb![(i * pixels ~/ (pixels < 32 ? pixels : 32)) * 3],
+                            previewRgb![(i * pixels ~/ (pixels < 32 ? pixels : 32)) * 3 + 1],
+                            previewRgb![(i * pixels ~/ (pixels < 32 ? pixels : 32)) * 3 + 2],
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+Future<void> _showZoneEditorDialog(
+  BuildContext context, {
+  required MonitorSyncController monitorSync,
+  required RoomController roomController,
+  SyncZoneTarget? existing,
+}) async {
+  await showDialog<void>(
+    context: context,
+    builder: (_) => _ZoneEditorDialog(
+      monitorSync: monitorSync,
+      roomController: roomController,
+      existing: existing,
+    ),
+  );
+}
+
+class _ZoneEditorDialog extends StatefulWidget {
+  const _ZoneEditorDialog({
+    required this.monitorSync,
+    required this.roomController,
+    this.existing,
+  });
+
+  final MonitorSyncController monitorSync;
+  final RoomController roomController;
+  final SyncZoneTarget? existing;
+
+  @override
+  State<_ZoneEditorDialog> createState() => _ZoneEditorDialogState();
+}
+
+class _ZoneEditorDialogState extends State<_ZoneEditorDialog> {
+  late final List<LightDevice> _available = widget.roomController.devices
+      .where(
+        (d) => d.protocol == LightProtocol.wled || d.protocol == LightProtocol.wiz,
+      )
+      .toList(growable: false);
+
+  late String? _deviceId;
+  late SyncZoneRole _role;
+  late SyncResponseFeel _feel;
+  late double _brightness;
+  late bool _reverse;
+  late final TextEditingController _ledsCtrl;
+
+  @override
+  void initState() {
+    super.initState();
+    final ex = widget.existing;
+    _deviceId = ex?.deviceId ?? (_available.isNotEmpty ? _available.first.id : null);
+    _role = ex?.role ?? SyncZoneRole.leftStand;
+    _feel = ex?.feel ?? _role.defaultFeel;
+    _brightness = ex?.brightnessScale ?? _role.defaultBrightness;
+    _reverse = ex?.reverse ?? false;
+    final defaultLeds = ex?.ledCount ??
+        (_available.any((d) => d.id == _deviceId)
+            ? _available.firstWhere((d) => d.id == _deviceId).capabilities.pixelCount
+            : 60);
+    _ledsCtrl = TextEditingController(text: '$defaultLeds');
+  }
+
+  @override
+  void dispose() {
+    _ledsCtrl.dispose();
+    super.dispose();
+  }
+
+  void _applyRoleDefaults(SyncZoneRole role) {
+    setState(() {
+      _role = role;
+      _feel = role.defaultFeel;
+      _brightness = role.defaultBrightness;
+    });
+  }
+
+  Future<void> _save() async {
+    final ex = widget.existing;
+    final device = _available.where((d) => d.id == _deviceId).isNotEmpty
+        ? _available.firstWhere((d) => d.id == _deviceId)
+        : null;
+    if (device == null && ex == null) return;
+
+    final protocol = ex?.protocol ?? device!.protocol;
+    final parsedLeds = protocol == LightProtocol.wled
+        ? (int.tryParse(_ledsCtrl.text.trim()) ?? 60).clamp(1, 2000)
+        : 1;
+
+    final target = SyncZoneTarget(
+      deviceId: ex?.deviceId ?? device!.id,
+      name: ex?.name ?? device!.name,
+      protocol: protocol,
+      host: ex?.host ?? device!.host,
+      port: protocol == LightProtocol.wiz ? 38899 : (ex?.port ?? device!.ddpPort),
+      ledCount: _role == SyncZoneRole.perimeter
+          ? widget.monitorSync.config.layout.totalLeds
+          : parsedLeds,
+      role: _role,
+      brightnessScale: _brightness,
+      feel: _feel,
+      reverse: _reverse,
+      enabled: ex?.enabled ?? true,
+    );
+
+    await widget.monitorSync.addOrUpdateTarget(target);
+    LumisHaptics.confirm();
+    if (mounted) Navigator.pop(context);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isEditing = widget.existing != null;
+    final currentDevice = _available.where((d) => d.id == _deviceId).isNotEmpty
+        ? _available.firstWhere((d) => d.id == _deviceId)
+        : null;
+    final isWled =
+        (widget.existing?.protocol ?? currentDevice?.protocol) == LightProtocol.wled;
+
+    return AlertDialog(
+      backgroundColor: LumisTheme.surface,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 24),
+      contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+      title: Text(isEditing ? 'Edit Sync Zone' : 'Add Light to Sync'),
+      content: SizedBox(
+        width: 460,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (!isEditing) ...[
+                if (_available.isEmpty)
+                  const Text(
+                    'Add a WLED or WiZ light in Rooms first.',
+                    style: TextStyle(color: LumisTheme.textMuted),
+                  )
+                else
+                  DropdownMenu<String>(
+                    initialSelection: _deviceId,
+                    expandedInsets: EdgeInsets.zero,
+                    label: const Text('Light'),
+                    dropdownMenuEntries: [
+                      for (final d in _available)
+                        DropdownMenuEntry(
+                          value: d.id,
+                          label: '${d.name} (${d.protocol.name.toUpperCase()})',
+                        ),
+                    ],
+                    onSelected: (v) {
+                      if (v == null) return;
+                      final dev = _available.firstWhere((d) => d.id == v);
+                      setState(() {
+                        _deviceId = v;
+                        _ledsCtrl.text = '${dev.capabilities.pixelCount}';
+                      });
+                    },
+                  ),
+                const SizedBox(height: 12),
+              ],
+              DropdownMenu<SyncZoneRole>(
+                initialSelection: _role,
+                expandedInsets: EdgeInsets.zero,
+                label: const Text('Placement relative to monitor'),
+                dropdownMenuEntries: [
+                  for (final r in SyncZoneRole.values)
+                    DropdownMenuEntry(value: r, label: r.label),
+                ],
+                onSelected: (v) {
+                  if (v != null) _applyRoleDefaults(v);
+                },
+              ),
+              const SizedBox(height: 6),
+              Text(
+                _role.description,
+                style: const TextStyle(color: LumisTheme.textMuted, fontSize: 12),
+              ),
+              const SizedBox(height: 14),
+              Text(
+                'Response feel',
+                style: Theme.of(context)
+                    .textTheme
+                    .labelMedium
+                    ?.copyWith(color: LumisTheme.textMuted),
+              ),
+              const SizedBox(height: 6),
+              SizedBox(
+                width: double.infinity,
+                child: SegmentedButton<SyncResponseFeel>(
+                  showSelectedIcon: false,
+                  segments: [
+                    for (final f in SyncResponseFeel.values)
+                      ButtonSegment(
+                        value: f,
+                        label: Text(
+                          f.label,
+                          maxLines: 1,
+                          softWrap: false,
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                      ),
+                  ],
+                  selected: {_feel},
+                  onSelectionChanged: (sel) {
+                    LumisHaptics.tick();
+                    setState(() => _feel = sel.first);
+                  },
+                ),
+              ),
+              const SizedBox(height: 10),
+              _SyncSlider(
+                label: 'Brightness',
+                valueText: '${(_brightness * 100).round()}%',
+                value: _brightness,
+                min: 0.1,
+                max: 1.0,
+                onChanged: (v) => setState(() => _brightness = v),
+              ),
+              if (isWled && _role != SyncZoneRole.perimeter) ...[
+                const SizedBox(height: 8),
+                TextField(
+                  controller: _ledsCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'LED count',
+                    isDense: true,
+                  ),
+                ),
+                SwitchListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Reverse LED direction'),
+                  value: _reverse,
+                  onChanged: (v) => setState(() => _reverse = v),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: (_deviceId == null && !isEditing) ? null : _save,
+          child: Text(isEditing ? 'Save' : 'Add'),
+        ),
+      ],
     );
   }
 }
@@ -473,7 +877,6 @@ class _MonitorPerimeterPreview extends StatelessWidget {
       ),
       child: Column(
         children: [
-          // Top strip
           SizedBox(
             height: 8,
             child: Row(
@@ -483,7 +886,6 @@ class _MonitorPerimeterPreview extends StatelessWidget {
               ],
             ),
           ),
-          // Left + center + Right
           Expanded(
             child: Row(
               children: [
@@ -520,7 +922,6 @@ class _MonitorPerimeterPreview extends StatelessWidget {
               ],
             ),
           ),
-          // Bottom strip
           SizedBox(
             height: 8,
             child: Row(
