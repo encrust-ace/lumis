@@ -2,7 +2,10 @@ package uk.encrustace.lumis
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.media.AudioFormat
@@ -39,10 +42,29 @@ class MainActivity : FlutterActivity() {
     private var capturing = false
     private var audioThread: Thread? = null
 
+    private var audioMethodChannelRef: MethodChannel? = null
+    private val streamStopReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == LumisStreamService.BROADCAST_STOPPED) {
+                stopMicCapture()
+                mainHandler.post {
+                    audioMethodChannelRef?.invokeMethod("onStreamStoppedFromNotification", null)
+                }
+            }
+        }
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
 
         val messenger = flutterEngine.dartExecutor.binaryMessenger
+        val filter = IntentFilter(LumisStreamService.BROADCAST_STOPPED)
+        ContextCompat.registerReceiver(
+            this,
+            streamStopReceiver,
+            filter,
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
 
         MethodChannel(messenger, storageChannel).setMethodCallHandler { call, result ->
             if (call.method == "getFilesDir") {
@@ -75,7 +97,9 @@ class MainActivity : FlutterActivity() {
             }
         }
 
-        MethodChannel(messenger, audioMethodChannel).setMethodCallHandler { call, result ->
+        val audioChannel = MethodChannel(messenger, audioMethodChannel)
+        audioMethodChannelRef = audioChannel
+        audioChannel.setMethodCallHandler { call, result ->
             when (call.method) {
                 "hasMicPermission" -> result.success(hasMicPermission())
                 "requestMicPermission" -> {
@@ -302,6 +326,10 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        try {
+            unregisterReceiver(streamStopReceiver)
+        } catch (_: Exception) {
+        }
         stopMicCapture()
         try {
             stopService(Intent(this, LumisStreamService::class.java))

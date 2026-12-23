@@ -64,6 +64,14 @@ class LumisEngineController {
       }
     });
 
+    if (Platform.isAndroid) {
+      _audioMethodChannel.setMethodCallHandler((call) async {
+        if (call.method == 'onStreamStoppedFromNotification') {
+          await stop();
+        }
+      });
+    }
+
     _isolate = await Isolate.spawn(
       engineWorkerMain,
       _receivePort!.sendPort,
