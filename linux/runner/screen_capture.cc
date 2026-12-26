@@ -72,6 +72,7 @@ struct CaptureState {
   std::mutex channel_mutex;
   std::atomic<bool> running{false};
   std::atomic<bool> listening{false};
+  std::atomic<bool> frame_pending{false};
   GThread* worker = nullptr;
   int width = 64;
   int height = 36;
@@ -82,16 +83,22 @@ CaptureState* g_state = nullptr;
 
 gboolean emit_frame_on_main(gpointer user_data) {
   std::unique_ptr<FramePacket> pkt(static_cast<FramePacket*>(user_data));
-  if (g_state == nullptr || !g_state->listening.load()) {
+  if (g_state == nullptr) {
+    return G_SOURCE_REMOVE;
+  }
+  if (!g_state->listening.load()) {
+    g_state->frame_pending.store(false);
     return G_SOURCE_REMOVE;
   }
   std::lock_guard<std::mutex> lock(g_state->channel_mutex);
   if (g_state->event_channel == nullptr || !g_state->listening.load()) {
+    g_state->frame_pending.store(false);
     return G_SOURCE_REMOVE;
   }
   g_autoptr(FlValue) bytes =
       fl_value_new_uint8_list(pkt->rgb.data(), pkt->rgb.size());
   fl_event_channel_send(g_state->event_channel, bytes, nullptr, nullptr);
+  g_state->frame_pending.store(false);
   return G_SOURCE_REMOVE;
 }
 
@@ -424,14 +431,20 @@ gpointer capture_worker(gpointer data) {
     return nullptr;
   }
 
+  // Rate-limit BEFORE scaling/converting so full-res Wayland frames (60-144Hz)
+  // are dropped cheaply, and use a leaky queue so the compositor is never
+  // backpressured during video playback.
   std::string pipeline_str =
       "pipewiresrc do-timestamp=true keepalive-time=1000 fd=" +
       std::to_string(pw_fd) + " path=" + std::to_string(node_id) +
-      " ! videoconvert ! videoscale ! videorate drop-only=true ! "
-      "video/x-raw,format=RGB,width=" +
-      std::to_string(w) + ",height=" + std::to_string(h) +
-      ",framerate=" + std::to_string(fps) +
-      "/1 ! appsink name=sink emit-signals=false max-buffers=1 drop=true sync=false";
+      " ! queue max-size-buffers=1 leaky=downstream"
+      " ! videorate drop-only=true"
+      " ! video/x-raw,framerate=" + std::to_string(fps) + "/1"
+      " ! videoscale add-borders=false method=0"
+      " ! video/x-raw,width=" + std::to_string(w) + ",height=" + std::to_string(h) +
+      " ! videoconvert"
+      " ! video/x-raw,format=RGB,width=" + std::to_string(w) + ",height=" + std::to_string(h) +
+      " ! appsink name=sink emit-signals=false max-buffers=1 drop=true sync=false";
 
   GError* gst_err = nullptr;
   GstElement* pipeline = gst_parse_launch(pipeline_str.c_str(), &gst_err);
@@ -470,17 +483,26 @@ gpointer capture_worker(gpointer data) {
     GstSample* sample = gst_app_sink_try_pull_sample(
         GST_APP_SINK(sink), 200 * GST_MSECOND);
     if (sample != nullptr) {
-      GstBuffer* buffer = gst_sample_get_buffer(sample);
-      GstMapInfo map;
-      if (buffer != nullptr && gst_buffer_map(buffer, &map, GST_MAP_READ)) {
-        if (map.size >= expected_bytes) {
-          auto* pkt = new FramePacket();
-          pkt->width = w;
-          pkt->height = h;
-          pkt->rgb.assign(map.data, map.data + expected_bytes);
-          g_idle_add(emit_frame_on_main, pkt);
+      // Never queue more than one frame onto the GTK/Flutter main loop.
+      bool expected_pending = false;
+      if (state->frame_pending.compare_exchange_strong(expected_pending, true)) {
+        GstBuffer* buffer = gst_sample_get_buffer(sample);
+        GstMapInfo map;
+        bool queued = false;
+        if (buffer != nullptr && gst_buffer_map(buffer, &map, GST_MAP_READ)) {
+          if (map.size >= expected_bytes) {
+            auto* pkt = new FramePacket();
+            pkt->width = w;
+            pkt->height = h;
+            pkt->rgb.assign(map.data, map.data + expected_bytes);
+            g_idle_add(emit_frame_on_main, pkt);
+            queued = true;
+          }
+          gst_buffer_unmap(buffer, &map);
         }
-        gst_buffer_unmap(buffer, &map);
+        if (!queued) {
+          state->frame_pending.store(false);
+        }
       }
       gst_sample_unref(sample);
     }
@@ -505,6 +527,7 @@ void stop_capture_internal() {
     g_thread_join(g_state->worker);
     g_state->worker = nullptr;
   }
+  g_state->frame_pending.store(false);
 }
 
 void on_method_call(FlMethodChannel* /*channel*/,

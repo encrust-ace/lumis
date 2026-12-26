@@ -139,5 +139,55 @@ void main() {
       expect(cfg.targets.single.host, '192.168.168.100');
       expect(cfg.targets.single.ledCount, 104);
     });
+
+    test('timeAdjustedAlpha scales smoothly with frame delta time', () {
+      final a25 = ScreenSyncSampler.timeAdjustedAlpha(0.5, 0.04);
+      final a12 = ScreenSyncSampler.timeAdjustedAlpha(0.5, 0.08);
+      final a50 = ScreenSyncSampler.timeAdjustedAlpha(0.5, 0.02);
+      expect(a25, closeTo(0.5, 1e-6));
+      expect(a12, closeTo(0.75, 1e-6));
+      expect(a50, lessThan(a25));
+    });
+
+    test('antiFlicker deadband ignores micro-shimmer on static scenes', () {
+      const w = 8;
+      const h = 4;
+      Uint8List solidFrame(int r, int g, int b) {
+        final f = Uint8List(w * h * 3);
+        for (var i = 0; i < w * h; i++) {
+          f[i * 3] = r;
+          f[i * 3 + 1] = g;
+          f[i * 3 + 2] = b;
+        }
+        return f;
+      }
+
+      final sampler = ScreenSyncSampler();
+      const cfg = ScreenSyncConfig(
+        layout: MonitorLayout(right: 1, top: 1, left: 1, bottom: 1),
+        autoCropBlackBars: false,
+        gamma: 1.0,
+        saturationBoost: 1.0,
+        antiFlicker: true,
+        deadband: 4.0,
+      );
+
+      final first = sampler.processFrame(solidFrame(100, 100, 100), w, h, cfg);
+      final jitter = sampler.processFrame(solidFrame(102, 98, 101), w, h, cfg);
+      expect(jitter, equals(first));
+    });
+
+    test('ScreenSyncConfig persists antiFlicker, deadband, and minBacklight',
+        () {
+      const orig = ScreenSyncConfig(
+        antiFlicker: false,
+        deadband: 5.5,
+        minBacklight: 0.12,
+      );
+      final roundtrip = ScreenSyncConfig.fromJson(orig.toJson());
+      expect(roundtrip.antiFlicker, isFalse);
+      expect(roundtrip.deadband, closeTo(5.5, 1e-6));
+      expect(roundtrip.minBacklight, closeTo(0.12, 1e-6));
+    });
   });
 }

@@ -226,6 +226,9 @@ class ScreenSyncConfig {
     this.reverse = false,
     this.reverseTop = true,
     this.releaseOnExit = true,
+    this.antiFlicker = true,
+    this.deadband = 2.5,
+    this.minBacklight = 0.0,
     this.remoteHost = '',
     this.targets = const [],
   });
@@ -251,6 +254,15 @@ class ScreenSyncConfig {
   final bool reverse;
   final bool reverseTop;
   final bool releaseOnExit;
+
+  /// HyperHDR-style anti-flicker hysteresis and softer scene-cut/burst snaps.
+  final bool antiFlicker;
+
+  /// Per-channel ΔRGB deadband below which static/dark shimmer is ignored.
+  final double deadband;
+
+  /// Optional minimum ambient bias-light floor (0.0 = pure off on black).
+  final double minBacklight;
 
   /// Saved desktop PC IP used by Android remote toggle.
   final String remoteHost;
@@ -280,6 +292,9 @@ class ScreenSyncConfig {
     bool? reverse,
     bool? reverseTop,
     bool? releaseOnExit,
+    bool? antiFlicker,
+    double? deadband,
+    double? minBacklight,
     String? remoteHost,
     List<SyncZoneTarget>? targets,
   }) =>
@@ -307,6 +322,9 @@ class ScreenSyncConfig {
         reverse: reverse ?? this.reverse,
         reverseTop: reverseTop ?? this.reverseTop,
         releaseOnExit: releaseOnExit ?? this.releaseOnExit,
+        antiFlicker: antiFlicker ?? this.antiFlicker,
+        deadband: (deadband ?? this.deadband).clamp(0.0, 12.0),
+        minBacklight: (minBacklight ?? this.minBacklight).clamp(0.0, 0.25),
         remoteHost: remoteHost ?? this.remoteHost,
         targets: targets ?? this.targets,
       );
@@ -333,6 +351,9 @@ class ScreenSyncConfig {
         'reverse': reverse,
         'reverse_top': reverseTop,
         'release_on_exit': releaseOnExit,
+        'anti_flicker': antiFlicker,
+        'deadband': deadband,
+        'min_backlight': minBacklight,
         'remote_host': remoteHost,
         'targets': targets.map((t) => t.toJson()).toList(),
       };
@@ -389,6 +410,10 @@ class ScreenSyncConfig {
       reverse: json['reverse'] as bool? ?? false,
       reverseTop: json['reverse_top'] as bool? ?? true,
       releaseOnExit: json['release_on_exit'] as bool? ?? true,
+      antiFlicker: json['anti_flicker'] as bool? ?? true,
+      deadband: (json['deadband'] as num?)?.toDouble().clamp(0.0, 12.0) ?? 2.5,
+      minBacklight:
+          (json['min_backlight'] as num?)?.toDouble().clamp(0.0, 0.25) ?? 0.0,
       remoteHost: json['remote_host'] as String? ?? '',
       targets: targets,
     );
@@ -399,18 +424,57 @@ class ScreenSyncConfig {
 class ScreenSyncSampler {
   ScreenSyncSampler();
 
+  static const double _refFrameSeconds = 0.04; // 25 FPS reference timing
+  static const int _cropShrinkConfirmFrames = 6;
+
   List<double>? _cropState;
+  List<int>? _pendingBounds;
+  int _pendingBoundsCount = 0;
   Float32List? _smoothed;
+  Float32List? _gammaLut;
+  double _lutGamma = -1.0;
   double _zoneBaseline = 35.0;
   double _burstWave = 0.0;
   double _burstIntensity = 0.0;
 
   void reset() {
     _cropState = null;
+    _pendingBounds = null;
+    _pendingBoundsCount = 0;
     _smoothed = null;
     _zoneBaseline = 35.0;
     _burstWave = 0.0;
     _burstIntensity = 0.0;
+  }
+
+  /// Returns a precomputed 256-entry Gamma LUT (0..255 -> 0..255).
+  Float32List _ensureGammaLut(double gamma) {
+    if (_gammaLut != null && (_lutGamma - gamma).abs() < 1e-4) {
+      return _gammaLut!;
+    }
+    final lut = Float32List(256);
+    for (var i = 0; i < 256; i++) {
+      lut[i] = math.pow(i / 255.0, gamma).toDouble() * 255.0;
+    }
+    _gammaLut = lut;
+    _lutGamma = gamma;
+    return lut;
+  }
+
+  double _applyGamma(double value, double gamma) {
+    if (gamma == 1.0) return value;
+    final lut = _ensureGammaLut(gamma);
+    final idx = value.round().clamp(0, 255);
+    return lut[idx];
+  }
+
+  /// Converts a 25-FPS reference alpha into a frame-rate-independent alpha
+  /// using elapsed frame delta [dtSeconds].
+  static double timeAdjustedAlpha(double refAlpha, double dtSeconds) {
+    final a = refAlpha.clamp(0.01, 0.999);
+    final dt = dtSeconds.clamp(0.005, 0.25);
+    return (1.0 - math.pow(1.0 - a, dt / _refFrameSeconds).toDouble())
+        .clamp(0.01, 0.999);
   }
 
   /// Processes a frame for the classic 4-edge monitor perimeter strip.
@@ -418,18 +482,23 @@ class ScreenSyncSampler {
     Uint8List rgbFrame,
     int w,
     int h,
-    ScreenSyncConfig cfg,
-  ) {
+    ScreenSyncConfig cfg, {
+    double? dtSeconds,
+  }) {
     final total = cfg.layout.totalLeds;
     if (total <= 0 || rgbFrame.length < w * h * 3) {
       return Uint8List(0);
     }
+    final dt = dtSeconds ?? (1.0 / math.max(1, cfg.fps));
     final raw = _samplePerimeter(rgbFrame, w, h, cfg);
     return _smoothAndQuantize(
       raw,
       total,
-      cfg.smoothing.clamp(0.05, 1.0),
-      cfg.decaySmoothing.clamp(0.05, 1.0),
+      timeAdjustedAlpha(cfg.smoothing.clamp(0.05, 1.0), dt),
+      timeAdjustedAlpha(cfg.decaySmoothing.clamp(0.05, 1.0), dt),
+      antiFlicker: cfg.antiFlicker,
+      deadband: cfg.deadband,
+      minBacklightRgb: cfg.minBacklight * 255.0 * cfg.brightness,
     );
   }
 
@@ -440,9 +509,11 @@ class ScreenSyncSampler {
     int w,
     int h,
     ScreenSyncConfig cfg,
-    SyncZoneTarget target,
-  ) {
+    SyncZoneTarget target, {
+    double? dtSeconds,
+  }) {
     if (rgbFrame.length < w * h * 3) return Uint8List(0);
+    final dt = dtSeconds ?? (1.0 / math.max(1, cfg.fps));
     if (target.role == SyncZoneRole.perimeter) {
       final raw = _samplePerimeter(rgbFrame, w, h, cfg);
       final total = cfg.layout.totalLeds;
@@ -453,20 +524,31 @@ class ScreenSyncSampler {
       return _smoothAndQuantize(
         scaled,
         total,
-        target.feel.attackAlpha,
-        target.feel.decayAlpha,
+        timeAdjustedAlpha(target.feel.attackAlpha, dt),
+        timeAdjustedAlpha(target.feel.decayAlpha, dt),
+        antiFlicker: cfg.antiFlicker,
+        deadband: cfg.deadband,
+        minBacklightRgb:
+            cfg.minBacklight * 255.0 * cfg.brightness * target.brightnessScale,
       );
     }
 
     final ledCount = math.max(1, target.ledCount);
     final raw = _sampleZoneRegion(rgbFrame, w, h, cfg, target, ledCount);
-    // Bypass soft attack during a detected burst so explosions snap instantly.
-    final effAttack = _burstIntensity > 0.30 ? 0.92 : target.feel.attackAlpha;
+    // Bypass soft attack during a detected burst so explosions snap cleanly.
+    // Anti-flicker caps the jump slightly to avoid harsh strobing.
+    final burstCap = cfg.antiFlicker ? 0.78 : 0.92;
+    final refAttack =
+        _burstIntensity > 0.30 ? burstCap : target.feel.attackAlpha;
     return _smoothAndQuantize(
       raw,
       ledCount,
-      effAttack,
-      target.feel.decayAlpha,
+      timeAdjustedAlpha(refAttack, dt),
+      timeAdjustedAlpha(target.feel.decayAlpha, dt),
+      antiFlicker: cfg.antiFlicker,
+      deadband: cfg.deadband,
+      minBacklightRgb:
+          cfg.minBacklight * 255.0 * cfg.brightness * target.brightnessScale,
     );
   }
 
@@ -474,22 +556,28 @@ class ScreenSyncSampler {
     List<double> raw,
     int totalLeds,
     double attack,
-    double decay,
-  ) {
+    double decay, {
+    required bool antiFlicker,
+    required double deadband,
+    required double minBacklightRgb,
+  }) {
     final needed = totalLeds * 3;
     if (_smoothed == null || _smoothed!.length != needed) {
       _smoothed = Float32List.fromList(raw);
     } else {
       // Hard scene-cut detection: if the average RGB delta across the zone is
-      // huge, snap immediately instead of smearing the previous scene's color.
+      // huge, snap immediately on true cuts instead of smearing old colors.
       var diffSum = 0.0;
       for (var i = 0; i < needed; i++) {
         diffSum += (raw[i] - _smoothed![i]).abs();
       }
       final avgDiff = diffSum / needed;
-      if (avgDiff > 72.0) {
+      final hardCutThreshold = antiFlicker ? 115.0 : 72.0;
+      if (avgDiff > hardCutThreshold) {
         _smoothed = Float32List.fromList(raw);
       } else {
+        final effAttack =
+            (antiFlicker && avgDiff > 72.0) ? math.max(attack, 0.65) : attack;
         for (var i = 0; i < totalLeds; i++) {
           final o = i * 3;
           final sr = _smoothed![o];
@@ -499,15 +587,27 @@ class ScreenSyncSampler {
           final g = raw[o + 1];
           final b = raw[o + 2];
 
-          final ar = r < sr ? decay : attack;
-          final ag = g < sg ? decay : attack;
-          final ab = b < sb ? decay : attack;
-          var nr = sr + ar * (r - sr);
-          var ng = sg + ag * (g - sg);
-          var nb = sb + ab * (b - sb);
+          final isBlackTarget = math.max(r, math.max(g, b)) == 0.0;
 
-          if (math.max(nr, math.max(ng, nb)) < 2.0 &&
-              math.max(r, math.max(g, b)) == 0.0) {
+          final dr = r - sr;
+          final dg = g - sg;
+          final db = b - sb;
+
+          final ar = r < sr ? decay : effAttack;
+          final ag = g < sg ? decay : effAttack;
+          final ab = b < sb ? decay : effAttack;
+
+          var nr = (antiFlicker && !isBlackTarget && dr.abs() < deadband)
+              ? sr
+              : sr + ar * dr;
+          var ng = (antiFlicker && !isBlackTarget && dg.abs() < deadband)
+              ? sg
+              : sg + ag * dg;
+          var nb = (antiFlicker && !isBlackTarget && db.abs() < deadband)
+              ? sb
+              : sb + ab * db;
+
+          if (math.max(nr, math.max(ng, nb)) < 2.0 && isBlackTarget) {
             nr = ng = nb = 0.0;
           }
           _smoothed![o] = nr;
@@ -517,9 +617,11 @@ class ScreenSyncSampler {
       }
     }
 
+    final floor = minBacklightRgb.clamp(0.0, 64.0);
     final out = Uint8List(needed);
     for (var i = 0; i < needed; i++) {
-      out[i] = _smoothed![i].round().clamp(0, 255);
+      final v = _smoothed![i] < floor ? floor : _smoothed![i];
+      out[i] = v.round().clamp(0, 255);
     }
     return out;
   }
@@ -730,9 +832,9 @@ class ScreenSyncSampler {
         b = boosted.$3;
       }
       if (effGamma != 1.0) {
-        r = math.pow((r / 255.0).clamp(0.0, 1.0), effGamma).toDouble() * 255.0;
-        g = math.pow((g / 255.0).clamp(0.0, 1.0), effGamma).toDouble() * 255.0;
-        b = math.pow((b / 255.0).clamp(0.0, 1.0), effGamma).toDouble() * 255.0;
+        r = _applyGamma(r, effGamma);
+        g = _applyGamma(g, effGamma);
+        b = _applyGamma(b, effGamma);
       }
       result[o] = (r * scale).clamp(0.0, 255.0);
       result[o + 1] = (g * scale).clamp(0.0, 255.0);
@@ -856,7 +958,54 @@ class ScreenSyncSampler {
   List<int> _smoothBounds(List<int> bounds, {double alpha = 0.25}) {
     if (_cropState == null) {
       _cropState = bounds.map((v) => v.toDouble()).toList();
+      _pendingBounds = List<int>.from(bounds);
+      _pendingBoundsCount = 0;
+      return bounds;
+    }
+
+    // HyperHDR-style black-bar consistency counter:
+    // - Expanding outward (bright content enters a cropped bar) reacts immediately.
+    // - Shrinking inward (new black bar) requires N agreeing frames to prevent wobble.
+    final current = _cropState!.map((v) => v.round()).toList();
+    final isExpanding = bounds[0] < current[0] ||
+        bounds[1] < current[1] ||
+        bounds[2] > current[2] ||
+        bounds[3] > current[3];
+
+    if (isExpanding) {
+      _pendingBounds = null;
+      _pendingBoundsCount = 0;
+      for (var i = 0; i < 4; i++) {
+        _cropState![i] = _cropState![i] + math.max(alpha, 0.5) * (bounds[i] - _cropState![i]);
+      }
+      return _cropState!.map((v) => v.round()).toList();
+    }
+
+    final sameAsCurrent = (bounds[0] - current[0]).abs() <= 1 &&
+        (bounds[1] - current[1]).abs() <= 1 &&
+        (bounds[2] - current[2]).abs() <= 1 &&
+        (bounds[3] - current[3]).abs() <= 1;
+
+    if (sameAsCurrent) {
+      _pendingBounds = null;
+      _pendingBoundsCount = 0;
+      return current;
+    }
+
+    final matchesPending = _pendingBounds != null &&
+        (bounds[0] - _pendingBounds![0]).abs() <= 1 &&
+        (bounds[1] - _pendingBounds![1]).abs() <= 1 &&
+        (bounds[2] - _pendingBounds![2]).abs() <= 1 &&
+        (bounds[3] - _pendingBounds![3]).abs() <= 1;
+
+    if (matchesPending) {
+      _pendingBoundsCount++;
     } else {
+      _pendingBounds = List<int>.from(bounds);
+      _pendingBoundsCount = 1;
+    }
+
+    if (_pendingBoundsCount >= _cropShrinkConfirmFrames) {
       for (var i = 0; i < 4; i++) {
         _cropState![i] = _cropState![i] + alpha * (bounds[i] - _cropState![i]);
       }
@@ -986,9 +1135,9 @@ class ScreenSyncSampler {
         b = boosted.$3;
       }
       if (cfg.gamma != 1.0) {
-        r = math.pow((r / 255.0).clamp(0.0, 1.0), cfg.gamma).toDouble() * 255.0;
-        g = math.pow((g / 255.0).clamp(0.0, 1.0), cfg.gamma).toDouble() * 255.0;
-        b = math.pow((b / 255.0).clamp(0.0, 1.0), cfg.gamma).toDouble() * 255.0;
+        r = _applyGamma(r, cfg.gamma);
+        g = _applyGamma(g, cfg.gamma);
+        b = _applyGamma(b, cfg.gamma);
       }
       result[o] = (r * cfg.brightness).clamp(0.0, 255.0);
       result[o + 1] = (g * cfg.brightness).clamp(0.0, 255.0);

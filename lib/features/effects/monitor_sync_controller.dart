@@ -1,12 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
-import '../../core/drivers/ddp_packet.dart';
 import '../../core/engine/monitor_sync_remote.dart';
+import '../../core/engine/monitor_sync_worker.dart';
 import '../../core/engine/screen_sync_sampler.dart';
 import '../../core/models/device.dart';
 
@@ -26,21 +27,17 @@ class MonitorSyncController extends ChangeNotifier {
   final File? configFile;
   final bool _enablePlatformChannels;
 
-  final Map<String, ScreenSyncSampler> _samplers = {};
   final Map<String, Uint8List> _previewByDevice = {};
-  final Map<String, int> _lastWizSendUs = {};
-  final DdpFramer _framer = DdpFramer();
   final MonitorSyncRemoteClient _remoteClient = MonitorSyncRemoteClient();
   MonitorSyncRemoteServer? _remoteServer;
 
-  RawDatagramSocket? _udpSocket;
+  Isolate? _workerIsolate;
+  ReceivePort? _workerReplyPort;
+  SendPort? _workerSendPort;
   StreamSubscription<dynamic>? _frameSub;
   ScreenSyncConfig _config = const ScreenSyncConfig();
   bool _running = false;
   double _actualFps = 0;
-  int _frameCount = 0;
-  final Stopwatch _sw = Stopwatch();
-  int _lastFpsUs = 0;
   String? _statusMessage;
   String? _localIp;
   MonitorSyncRemoteStatus? _remoteStatus;
@@ -132,9 +129,7 @@ class MonitorSyncController extends ChangeNotifier {
 
   Future<void> updateConfig(ScreenSyncConfig next) async {
     _config = next;
-    for (final s in _samplers.values) {
-      s.reset();
-    }
+    _workerSendPort?.send(MonitorSyncConfigCmd(_config.toJson()));
     notifyListeners();
     await _saveConfig();
   }
@@ -151,7 +146,6 @@ class MonitorSyncController extends ChangeNotifier {
     } else {
       list.add(target);
     }
-    _samplers.remove(target.deviceId);
     final firstWled = list.where((t) => t.protocol == LightProtocol.wled);
     await updateConfig(
       _config.copyWith(
@@ -185,7 +179,6 @@ class MonitorSyncController extends ChangeNotifier {
         _config.releaseOnExit) {
       unawaited(_releaseWledLive(existing.first.host));
     }
-    _samplers.remove(deviceId);
     _previewByDevice.remove(deviceId);
     final list =
         _config.targets.where((t) => t.deviceId != deviceId).toList();
@@ -193,7 +186,7 @@ class MonitorSyncController extends ChangeNotifier {
   }
 
   // ---------------------------------------------------------------------------
-  // Native Linux Capture + Multi-Zone Dispatch
+  // Native Linux Capture + Multi-Zone Dispatch (Worker Isolate)
   // ---------------------------------------------------------------------------
 
   Future<void> start() async {
@@ -206,21 +199,20 @@ class MonitorSyncController extends ChangeNotifier {
 
     _statusMessage = null;
     _running = true;
-    _frameCount = 0;
-    for (final s in _samplers.values) {
-      s.reset();
-    }
-    if (!_sw.isRunning) _sw.start();
-    _lastFpsUs = _sw.elapsedMicroseconds;
     notifyListeners();
 
     try {
-      _udpSocket ??= await RawDatagramSocket.bind(InternetAddress.anyIPv4, 0);
+      await _spawnWorker();
       await _frameSub?.cancel();
       _frameSub = _eventChannel.receiveBroadcastStream().listen(
         (event) {
           if (event is Uint8List) {
-            _handleRawFrame(event);
+            final port = _workerSendPort;
+            if (port != null) {
+              port.send(
+                MonitorSyncFrameCmd(TransferableTypedData.fromList([event])),
+              );
+            }
           }
         },
         onError: (Object err) {
@@ -239,81 +231,40 @@ class MonitorSyncController extends ChangeNotifier {
     }
   }
 
-  void _handleRawFrame(Uint8List frame) {
-    final nowUs = _sw.elapsedMicroseconds;
-    for (final target in _config.targets) {
-      if (!target.enabled) continue;
-      final sampler = _samplers.putIfAbsent(
-        target.deviceId,
-        ScreenSyncSampler.new,
-      );
-      final rgb = sampler.processZone(
-        frame,
-        _config.sampleW,
-        _config.sampleH,
-        _config,
-        target,
-      );
-      if (rgb.isEmpty) continue;
-      _previewByDevice[target.deviceId] = rgb;
+  Future<void> _spawnWorker() async {
+    await _stopWorker();
+    final replyPort = ReceivePort();
+    _workerReplyPort = replyPort;
+    final ready = Completer<SendPort>();
 
-      final addr = InternetAddress.tryParse(target.host.trim());
-      if (_udpSocket == null || addr == null) continue;
-
-      if (target.protocol == LightProtocol.wled) {
-        final payload = _config.rgbwDdp ? ScreenSyncSampler.packRgbw(rgb) : rgb;
-        final packets = _framer.frameRgb(payload);
-        for (final pkt in packets) {
-          try {
-            _udpSocket!.send(pkt.encode(), addr, target.port);
-          } catch (_) {}
-        }
-      } else if (target.protocol == LightProtocol.wiz) {
-        // Throttle WiZ UDP JSON updates to ~8 Hz so bulbs never drop packets.
-        final lastUs = _lastWizSendUs[target.deviceId] ?? 0;
-        if (nowUs - lastUs >= 125000) {
-          _lastWizSendUs[target.deviceId] = nowUs;
-          final pixels = rgb.length ~/ 3;
-          var r = 0, g = 0, b = 0;
-          for (var i = 0; i < pixels; i++) {
-            r += rgb[i * 3];
-            g += rgb[i * 3 + 1];
-            b += rgb[i * 3 + 2];
-          }
-          if (pixels > 0) {
-            r ~/= pixels;
-            g ~/= pixels;
-            b ~/= pixels;
-          }
-          final maxC = [r, g, b].reduce((a, c) => a > c ? a : c);
-          final dimming = ((maxC / 255.0) * 90 + 10).round().clamp(10, 100);
-          final payload = utf8.encode(
-            jsonEncode({
-              'method': 'setPilot',
-              'params': {
-                'state': maxC > 0,
-                if (maxC > 0) 'dimming': dimming,
-                if (maxC > 0) 'r': r,
-                if (maxC > 0) 'g': g,
-                if (maxC > 0) 'b': b,
-              },
-            }),
-          );
-          try {
-            _udpSocket!.send(payload, addr, 38899);
-          } catch (_) {}
-        }
+    replyPort.listen((msg) {
+      if (msg is SendPort && !ready.isCompleted) {
+        ready.complete(msg);
+      } else if (msg is MonitorSyncWorkerStats && _running) {
+        _actualFps = msg.fps;
+        _previewByDevice
+          ..clear()
+          ..addAll(msg.previews);
+        notifyListeners();
       }
-    }
+    });
 
-    _frameCount++;
-    if (nowUs - _lastFpsUs >= 500000) {
-      final elapsedUs = nowUs - _lastFpsUs;
-      _actualFps = (_frameCount * 1e6) / (elapsedUs == 0 ? 1 : elapsedUs);
-      _frameCount = 0;
-      _lastFpsUs = nowUs;
-      notifyListeners();
-    }
+    _workerIsolate = await Isolate.spawn(
+      monitorSyncWorkerEntry,
+      replyPort.sendPort,
+      debugName: 'lumis-monitor-sync',
+    );
+    _workerSendPort = await ready.future.timeout(const Duration(seconds: 3));
+    _workerSendPort!.send(MonitorSyncConfigCmd(_config.toJson()));
+  }
+
+  Future<void> _stopWorker() async {
+    _workerSendPort?.send(MonitorSyncStopCmd());
+    _workerSendPort = null;
+    _workerIsolate?.kill(priority: Isolate.immediate);
+    _workerIsolate = null;
+    _workerReplyPort?.close();
+    _workerReplyPort = null;
   }
 
   Future<void> stop() async {
@@ -326,8 +277,7 @@ class MonitorSyncController extends ChangeNotifier {
         await _methodChannel.invokeMethod<bool>('stopCapture');
       } catch (_) {}
     }
-    _udpSocket?.close();
-    _udpSocket = null;
+    await _stopWorker();
     if (_config.releaseOnExit) {
       final released = <String>{};
       for (final t in _config.targets) {
