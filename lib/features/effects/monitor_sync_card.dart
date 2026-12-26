@@ -294,10 +294,10 @@ class _LinuxMonitorSyncCardState extends State<_LinuxMonitorSyncCard> {
               _SyncSlider(
                 label: 'FPS',
                 valueText: '${cfg.fps}',
-                value: cfg.fps.toDouble(),
+                value: cfg.fps.toDouble().clamp(10, 30),
                 min: 10,
-                max: 40,
-                divisions: 6,
+                max: 30,
+                divisions: 4,
                 onChanged: (v) => ms.updateConfig(cfg.copyWith(fps: v.round())),
               ),
               _SyncSlider(
@@ -316,6 +316,34 @@ class _LinuxMonitorSyncCardState extends State<_LinuxMonitorSyncCard> {
                 min: 1.0,
                 max: 2.5,
                 onChanged: (v) => ms.updateConfig(cfg.copyWith(gamma: v)),
+              ),
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton.icon(
+                  onPressed: () {
+                    const d = ScreenSyncConfig();
+                    ms.updateConfig(
+                      cfg.copyWith(
+                        fps: d.fps,
+                        saturationBoost: d.saturationBoost,
+                        gamma: d.gamma,
+                        brightness: d.brightness,
+                        blackThreshold: d.blackThreshold,
+                        smoothing: d.smoothing,
+                        decaySmoothing: d.decaySmoothing,
+                        autoCropBlackBars: d.autoCropBlackBars,
+                        releaseOnExit: d.releaseOnExit,
+                        antiFlicker: d.antiFlicker,
+                        deadband: d.deadband,
+                        minBacklight: d.minBacklight,
+                        reverseTop: d.reverseTop,
+                        bottomCoverage: d.bottomCoverage,
+                      ),
+                    );
+                  },
+                  icon: const Icon(Icons.restart_alt_rounded, size: 18),
+                  label: const Text('Reset defaults'),
+                ),
               ),
             ],
           ],

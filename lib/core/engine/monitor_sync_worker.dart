@@ -63,7 +63,7 @@ Future<void> monitorSyncWorkerEntry(SendPort replyTo) async {
   void processFrame(Uint8List frame) {
     final nowUs = sw.elapsedMicroseconds;
     final dtSeconds = lastFrameUs == 0
-        ? (1.0 / (config.fps > 0 ? config.fps : 25))
+        ? (1.0 / (config.fps > 0 ? config.fps : 30))
         : ((nowUs - lastFrameUs) / 1e6).clamp(0.005, 0.25);
     lastFrameUs = nowUs;
 
