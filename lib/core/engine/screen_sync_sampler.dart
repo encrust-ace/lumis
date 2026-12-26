@@ -201,6 +201,71 @@ class MonitorLayout {
       );
 }
 
+/// Global Ambilight/Hue-style intensity preset controlling brightness,
+/// response speed, saturation, and anti-flicker damping across all zones.
+enum SyncIntensity {
+  subtle(
+    label: 'Subtle',
+    brightness: 0.65,
+    smoothing: 0.28,
+    decaySmoothing: 0.40,
+    saturationBoost: 1.20,
+    antiFlicker: true,
+    deadband: 4.0,
+  ),
+  moderate(
+    label: 'Moderate',
+    brightness: 0.85,
+    smoothing: 0.50,
+    decaySmoothing: 0.65,
+    saturationBoost: 1.35,
+    antiFlicker: true,
+    deadband: 3.0,
+  ),
+  high(
+    label: 'High',
+    brightness: 1.0,
+    smoothing: 0.70,
+    decaySmoothing: 0.85,
+    saturationBoost: 1.45,
+    antiFlicker: true,
+    deadband: 2.5,
+  ),
+  intense(
+    label: 'Intense',
+    brightness: 1.0,
+    smoothing: 0.92,
+    decaySmoothing: 0.95,
+    saturationBoost: 1.75,
+    antiFlicker: false,
+    deadband: 1.0,
+  );
+
+  const SyncIntensity({
+    required this.label,
+    required this.brightness,
+    required this.smoothing,
+    required this.decaySmoothing,
+    required this.saturationBoost,
+    required this.antiFlicker,
+    required this.deadband,
+  });
+
+  final String label;
+  final double brightness;
+  final double smoothing;
+  final double decaySmoothing;
+  final double saturationBoost;
+  final bool antiFlicker;
+  final double deadband;
+
+  static SyncIntensity fromName(String? raw) =>
+      SyncIntensity.values.firstWhere(
+        (i) => i.name == raw,
+        orElse: () => SyncIntensity.high,
+      );
+}
+
 /// Complete native Monitor Sync configuration (1:1 parity with `wled-sync` +
 /// multi-device Sync Zones).
 class ScreenSyncConfig {
@@ -222,13 +287,14 @@ class ScreenSyncConfig {
     this.sampleH = 36,
     this.borderDepth = 3,
     this.layout = const MonitorLayout(),
-    this.bottomCoverage = 0.8,
+    this.bottomCoverage = 1.0,
     this.reverse = false,
     this.reverseTop = true,
     this.releaseOnExit = true,
     this.antiFlicker = true,
     this.deadband = 2.5,
     this.minBacklight = 0.0,
+    this.intensity = SyncIntensity.high,
     this.remoteHost = '',
     this.targets = const [],
   });
@@ -264,11 +330,25 @@ class ScreenSyncConfig {
   /// Optional minimum ambient bias-light floor (0.0 = pure off on black).
   final double minBacklight;
 
+  /// Active Ambilight/Hue-style global intensity preset.
+  final SyncIntensity intensity;
+
   /// Saved desktop PC IP used by Android remote toggle.
   final String remoteHost;
 
   /// Multi-device Sync Zone targets (monitor perimeter, stands, wings, ambient).
   final List<SyncZoneTarget> targets;
+
+  /// Applies a global [SyncIntensity] preset to the tuned parameters.
+  ScreenSyncConfig withIntensity(SyncIntensity preset) => copyWith(
+        intensity: preset,
+        brightness: preset.brightness,
+        smoothing: preset.smoothing,
+        decaySmoothing: preset.decaySmoothing,
+        saturationBoost: preset.saturationBoost,
+        antiFlicker: preset.antiFlicker,
+        deadband: preset.deadband,
+      );
 
   ScreenSyncConfig copyWith({
     String? targetDeviceId,
@@ -295,6 +375,7 @@ class ScreenSyncConfig {
     bool? antiFlicker,
     double? deadband,
     double? minBacklight,
+    SyncIntensity? intensity,
     String? remoteHost,
     List<SyncZoneTarget>? targets,
   }) =>
@@ -325,6 +406,7 @@ class ScreenSyncConfig {
         antiFlicker: antiFlicker ?? this.antiFlicker,
         deadband: (deadband ?? this.deadband).clamp(0.0, 12.0),
         minBacklight: (minBacklight ?? this.minBacklight).clamp(0.0, 0.25),
+        intensity: intensity ?? this.intensity,
         remoteHost: remoteHost ?? this.remoteHost,
         targets: targets ?? this.targets,
       );
@@ -354,6 +436,7 @@ class ScreenSyncConfig {
         'anti_flicker': antiFlicker,
         'deadband': deadband,
         'min_backlight': minBacklight,
+        'intensity': intensity.name,
         'remote_host': remoteHost,
         'targets': targets.map((t) => t.toJson()).toList(),
       };
@@ -406,7 +489,7 @@ class ScreenSyncConfig {
       sampleH: (json['sample_h'] as num?)?.toInt() ?? 36,
       borderDepth: (json['border_depth'] as num?)?.toInt() ?? 3,
       layout: layout,
-      bottomCoverage: (json['bottom_coverage'] as num?)?.toDouble() ?? 0.8,
+      bottomCoverage: (json['bottom_coverage'] as num?)?.toDouble() ?? 1.0,
       reverse: json['reverse'] as bool? ?? false,
       reverseTop: json['reverse_top'] as bool? ?? true,
       releaseOnExit: json['release_on_exit'] as bool? ?? true,
@@ -414,6 +497,7 @@ class ScreenSyncConfig {
       deadband: (json['deadband'] as num?)?.toDouble().clamp(0.0, 12.0) ?? 2.5,
       minBacklight:
           (json['min_backlight'] as num?)?.toDouble().clamp(0.0, 0.25) ?? 0.0,
+      intensity: SyncIntensity.fromName(json['intensity'] as String?),
       remoteHost: json['remote_host'] as String? ?? '',
       targets: targets,
     );
@@ -514,6 +598,9 @@ class ScreenSyncSampler {
   }) {
     if (rgbFrame.length < w * h * 3) return Uint8List(0);
     final dt = dtSeconds ?? (1.0 / math.max(1, cfg.fps));
+    final refBaseAttack = cfg.smoothing.clamp(0.05, 1.0);
+    final refBaseDecay = cfg.decaySmoothing.clamp(0.05, 1.0);
+
     if (target.role == SyncZoneRole.perimeter) {
       final raw = _samplePerimeter(rgbFrame, w, h, cfg);
       final total = cfg.layout.totalLeds;
@@ -524,8 +611,8 @@ class ScreenSyncSampler {
       return _smoothAndQuantize(
         scaled,
         total,
-        timeAdjustedAlpha(target.feel.attackAlpha, dt),
-        timeAdjustedAlpha(target.feel.decayAlpha, dt),
+        timeAdjustedAlpha(refBaseAttack, dt),
+        timeAdjustedAlpha(refBaseDecay, dt),
         antiFlicker: cfg.antiFlicker,
         deadband: cfg.deadband,
         minBacklightRgb:
@@ -539,12 +626,12 @@ class ScreenSyncSampler {
     // Anti-flicker caps the jump slightly to avoid harsh strobing.
     final burstCap = cfg.antiFlicker ? 0.78 : 0.92;
     final refAttack =
-        _burstIntensity > 0.30 ? burstCap : target.feel.attackAlpha;
+        _burstIntensity > 0.30 ? math.max(refBaseAttack, burstCap) : refBaseAttack;
     return _smoothAndQuantize(
       raw,
       ledCount,
       timeAdjustedAlpha(refAttack, dt),
-      timeAdjustedAlpha(target.feel.decayAlpha, dt),
+      timeAdjustedAlpha(refBaseDecay, dt),
       antiFlicker: cfg.antiFlicker,
       deadband: cfg.deadband,
       minBacklightRgb:

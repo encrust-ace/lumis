@@ -188,8 +188,42 @@ class _LinuxMonitorSyncCardState extends State<_LinuxMonitorSyncCard> {
                 const SizedBox(height: 6),
               ],
 
+            const SizedBox(height: 8),
+            SizedBox(
+              width: double.infinity,
+              child: SegmentedButton<SyncIntensity>(
+                showSelectedIcon: false,
+                style: ButtonStyle(
+                  visualDensity: VisualDensity.compact,
+                  padding: const WidgetStatePropertyAll(
+                    EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+                  ),
+                  textStyle: const WidgetStatePropertyAll(
+                    TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
+                  ),
+                ),
+                segments: [
+                  for (final preset in SyncIntensity.values)
+                    ButtonSegment<SyncIntensity>(
+                      value: preset,
+                      label: Text(
+                        preset.label,
+                        maxLines: 1,
+                        softWrap: false,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                ],
+                selected: {cfg.intensity},
+                onSelectionChanged: (selection) {
+                  if (selection.isEmpty) return;
+                  LumisHaptics.toggle();
+                  ms.updateConfig(cfg.withIntensity(selection.first));
+                },
+              ),
+            ),
             if (ms.localIp != null) ...[
-              const SizedBox(height: 4),
+              const SizedBox(height: 6),
               Text(
                 'Phone remote API: ${ms.localIp}:${ms.remotePort}',
                 style: TextStyle(
@@ -336,6 +370,7 @@ class _LinuxMonitorSyncCardState extends State<_LinuxMonitorSyncCard> {
                         antiFlicker: d.antiFlicker,
                         deadband: d.deadband,
                         minBacklight: d.minBacklight,
+                        intensity: d.intensity,
                         reverseTop: d.reverseTop,
                         bottomCoverage: d.bottomCoverage,
                       ),
@@ -396,7 +431,7 @@ class _SyncedZoneTile extends StatelessWidget {
                         ),
                       ),
                       Text(
-                        '${target.role.label} · ${target.feel.label} · ${(target.brightnessScale * 100).round()}%'
+                        '${target.role.label} · ${(target.brightnessScale * 100).round()}%'
                         '${target.protocol == LightProtocol.wled ? ' · ${target.ledCount}px' : ' · WiZ'}',
                         style: TextStyle(
                           color: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -646,38 +681,6 @@ class _ZoneEditorDialogState extends State<_ZoneEditorDialog> {
               Text(
                 _role.description,
                 style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12),
-              ),
-              const SizedBox(height: 14),
-              Text(
-                'Response feel',
-                style: Theme.of(context)
-                    .textTheme
-                    .labelMedium
-                    ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
-              ),
-              const SizedBox(height: 6),
-              SizedBox(
-                width: double.infinity,
-                child: SegmentedButton<SyncResponseFeel>(
-                  showSelectedIcon: false,
-                  segments: [
-                    for (final f in SyncResponseFeel.values)
-                      ButtonSegment(
-                        value: f,
-                        label: Text(
-                          f.label,
-                          maxLines: 1,
-                          softWrap: false,
-                          style: const TextStyle(fontSize: 12),
-                        ),
-                      ),
-                  ],
-                  selected: {_feel},
-                  onSelectionChanged: (sel) {
-                    LumisHaptics.tick();
-                    setState(() => _feel = sel.first);
-                  },
-                ),
               ),
               const SizedBox(height: 10),
               _SyncSlider(

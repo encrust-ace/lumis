@@ -189,5 +189,22 @@ void main() {
       expect(roundtrip.deadband, closeTo(5.5, 1e-6));
       expect(roundtrip.minBacklight, closeTo(0.12, 1e-6));
     });
+
+    test('withIntensity applies Ambilight presets and roundtrips JSON', () {
+      const base = ScreenSyncConfig();
+      final subtle = base.withIntensity(SyncIntensity.subtle);
+      expect(subtle.intensity, SyncIntensity.subtle);
+      expect(subtle.brightness, SyncIntensity.subtle.brightness);
+      expect(subtle.smoothing, SyncIntensity.subtle.smoothing);
+      expect(subtle.antiFlicker, isTrue);
+
+      final intense = subtle.withIntensity(SyncIntensity.intense);
+      expect(intense.intensity, SyncIntensity.intense);
+      expect(intense.antiFlicker, isFalse);
+      expect(intense.saturationBoost, SyncIntensity.intense.saturationBoost);
+
+      final roundtrip = ScreenSyncConfig.fromJson(intense.toJson());
+      expect(roundtrip.intensity, SyncIntensity.intense);
+    });
   });
 }
