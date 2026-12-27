@@ -23,6 +23,7 @@ class MonitorSyncController extends ChangeNotifier {
   static const _methodChannel = MethodChannel('uk.encrustace.lumis/screen_sync');
   static const _eventChannel =
       EventChannel('uk.encrustace.lumis/screen_sync_frames');
+  static const _storageChannel = MethodChannel('uk.encrustace.lumis/storage');
 
   final File? configFile;
   final bool _enablePlatformChannels;
@@ -105,6 +106,17 @@ class MonitorSyncController extends ChangeNotifier {
               .copyWith(remoteHost: _config.remoteHost);
           await updateConfig(incoming);
           return _config.toJson();
+        },
+        onShowWindow: () async {
+          try {
+            await _storageChannel.invokeMethod('showWindow');
+          } catch (_) {}
+        },
+        onQuit: () async {
+          await stop();
+          try {
+            await _storageChannel.invokeMethod('quitApp');
+          } catch (_) {}
         },
       );
       await _remoteServer!.start();

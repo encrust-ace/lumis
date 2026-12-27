@@ -53,20 +53,22 @@ const INTENSITY_PRESETS = [
     },
 ];
 
-function _launchLumis() {
-    const appInfo = Gio.DesktopAppInfo.new('uk.encrustace.lumis.desktop');
-    if (appInfo) {
+function _launchLumis(hidden = false) {
+    const args = hidden ? ['--hidden'] : [];
+    const desktopId = 'uk.encrustace.lumis.desktop';
+    const appInfo = Gio.DesktopAppInfo.new(desktopId);
+    if (!hidden && appInfo) {
         appInfo.launch([], null);
         return;
     }
     try {
         Gio.Subprocess.new(
-            ['flatpak', 'run', 'uk.encrustace.lumis'],
+            ['flatpak', 'run', 'uk.encrustace.lumis', ...args],
             Gio.SubprocessFlags.NONE
         );
     } catch (_e) {
         try {
-            Gio.Subprocess.new(['lumis'], Gio.SubprocessFlags.NONE);
+            Gio.Subprocess.new(['lumis', ...args], Gio.SubprocessFlags.NONE);
         } catch (_ignored) {}
     }
 }
@@ -104,8 +106,23 @@ class LumisToggle extends QuickMenuToggle {
         this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
 
         const openItem = new PopupMenu.PopupMenuItem('Open Lumis');
-        openItem.connect('activate', () => this._launchAndPoll());
+        openItem.connect('activate', () => {
+            if (this._online)
+                this._requestJson('POST', '/show');
+            else
+                this._launchAndPoll(false);
+        });
         this.menu.addMenuItem(openItem);
+
+        this._quitItem = new PopupMenu.PopupMenuItem('Quit Lumis');
+        this._quitItem.connect('activate', () => {
+            this._clearWaitTimer();
+            this._launching = false;
+            this._requestJson('POST', '/quit', null, () => {
+                this._applyState(null);
+            });
+        });
+        this.menu.addMenuItem(this._quitItem);
 
         this.connect('clicked', () => this._onToggleClicked());
         this.menu.connect('open-state-changed', (_menu, isOpen) => {
@@ -156,10 +173,12 @@ class LumisToggle extends QuickMenuToggle {
             this._running = false;
             this.checked = false;
             this.subtitle = 'Offline';
+            this._quitItem.visible = false;
             for (const item of this._intensityItems.values())
                 item.setOrnament(PopupMenu.Ornament.NONE);
         } else {
             this._online = true;
+            this._quitItem.visible = true;
             this._running = Boolean(status.running);
             this.checked = this._running;
             this.subtitle = this._running
@@ -186,7 +205,7 @@ class LumisToggle extends QuickMenuToggle {
         }
     }
 
-    _launchAndPoll() {
+    _launchAndPoll(hidden = true) {
         if (this._launching)
             return;
         this._launching = true;
@@ -195,7 +214,7 @@ class LumisToggle extends QuickMenuToggle {
         this.checked = false;
         this.subtitle = 'Starting…';
         this._updating = false;
-        _launchLumis();
+        _launchLumis(hidden);
 
         this._clearWaitTimer();
         this._waitTimerId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 450, () => {
@@ -235,7 +254,7 @@ class LumisToggle extends QuickMenuToggle {
         if (this._updating || this._launching)
             return;
         if (!this._online) {
-            this._launchAndPoll();
+            this._launchAndPoll(true);
             return;
         }
         const endpoint = this._running ? '/stop' : '/start';
@@ -249,7 +268,7 @@ class LumisToggle extends QuickMenuToggle {
 
     _setIntensity(preset) {
         if (!this._online || !this._cachedConfig) {
-            this._launchAndPoll();
+            this._launchAndPoll(false);
             return;
         }
         const nextConfig = {

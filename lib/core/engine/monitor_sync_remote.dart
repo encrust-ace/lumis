@@ -45,6 +45,8 @@ class MonitorSyncRemoteServer {
     required this.onStop,
     this.configProvider,
     this.onUpdateConfig,
+    this.onShowWindow,
+    this.onQuit,
     this.port = defaultPort,
   });
 
@@ -56,6 +58,8 @@ class MonitorSyncRemoteServer {
   final Map<String, dynamic> Function()? configProvider;
   final Future<Map<String, dynamic>> Function(Map<String, dynamic> configJson)?
       onUpdateConfig;
+  final Future<void> Function()? onShowWindow;
+  final Future<void> Function()? onQuit;
   final int port;
 
   HttpServer? _server;
@@ -138,7 +142,15 @@ class MonitorSyncRemoteServer {
           if (configProvider == null) {
             res.statusCode = HttpStatus.notImplemented;
             res.write(jsonEncode({'error': 'config not supported'}));
-          } else {
+          } else if (req.method == 'POST' && path == '/api/monitor-sync/show') {
+          await onShowWindow?.call();
+          res.statusCode = HttpStatus.ok;
+          res.write(jsonEncode({'ok': true}));
+        } else if (req.method == 'POST' && path == '/api/monitor-sync/quit') {
+          res.statusCode = HttpStatus.ok;
+          res.write(jsonEncode({'ok': true}));
+          unawaited(res.flush().then((_) => onQuit?.call()));
+        } else {
             res.statusCode = HttpStatus.ok;
             res.write(jsonEncode(configProvider!()));
           }
@@ -146,18 +158,42 @@ class MonitorSyncRemoteServer {
           if (onUpdateConfig == null) {
             res.statusCode = HttpStatus.notImplemented;
             res.write(jsonEncode({'error': 'config update not supported'}));
-          } else {
+          } else if (req.method == 'POST' && path == '/api/monitor-sync/show') {
+          await onShowWindow?.call();
+          res.statusCode = HttpStatus.ok;
+          res.write(jsonEncode({'ok': true}));
+        } else if (req.method == 'POST' && path == '/api/monitor-sync/quit') {
+          res.statusCode = HttpStatus.ok;
+          res.write(jsonEncode({'ok': true}));
+          unawaited(res.flush().then((_) => onQuit?.call()));
+        } else {
             final raw = await utf8.decoder.bind(req).join();
             final decoded = jsonDecode(raw);
             if (decoded is! Map<String, dynamic>) {
               res.statusCode = HttpStatus.badRequest;
               res.write(jsonEncode({'error': 'expected JSON object'}));
-            } else {
+            } else if (req.method == 'POST' && path == '/api/monitor-sync/show') {
+          await onShowWindow?.call();
+          res.statusCode = HttpStatus.ok;
+          res.write(jsonEncode({'ok': true}));
+        } else if (req.method == 'POST' && path == '/api/monitor-sync/quit') {
+          res.statusCode = HttpStatus.ok;
+          res.write(jsonEncode({'ok': true}));
+          unawaited(res.flush().then((_) => onQuit?.call()));
+        } else {
               final updated = await onUpdateConfig!(decoded);
               res.statusCode = HttpStatus.ok;
               res.write(jsonEncode(updated));
             }
           }
+        } else if (req.method == 'POST' && path == '/api/monitor-sync/show') {
+          await onShowWindow?.call();
+          res.statusCode = HttpStatus.ok;
+          res.write(jsonEncode({'ok': true}));
+        } else if (req.method == 'POST' && path == '/api/monitor-sync/quit') {
+          res.statusCode = HttpStatus.ok;
+          res.write(jsonEncode({'ok': true}));
+          unawaited(res.flush().then((_) => onQuit?.call()));
         } else {
           res.statusCode = HttpStatus.notFound;
           res.write(jsonEncode({'error': 'not found'}));

@@ -10,13 +10,16 @@
 struct _MyApplication {
   GtkApplication parent_instance;
   char** dart_entrypoint_arguments;
+  gboolean start_hidden;
 };
 
 G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
 
 // Called when first Flutter frame received.
 static void first_frame_cb(MyApplication* self, FlView* view) {
-  gtk_widget_show(gtk_widget_get_toplevel(GTK_WIDGET(view)));
+  if (!self->start_hidden) {
+    gtk_widget_show(gtk_widget_get_toplevel(GTK_WIDGET(view)));
+  }
 }
 
 static void on_storage_method_call(FlMethodChannel* /*channel*/,
@@ -44,6 +47,20 @@ static void on_storage_method_call(FlMethodChannel* /*channel*/,
       response = FL_METHOD_RESPONSE(fl_method_success_response_new(nullptr));
     }
     g_object_unref(chooser);
+  } else if (g_strcmp0(method, "showWindow") == 0) {
+    GtkWindow* parent = GTK_WINDOW(user_data);
+    if (parent != nullptr) {
+      gtk_window_present(parent);
+    }
+    response = FL_METHOD_RESPONSE(
+        fl_method_success_response_new(fl_value_new_bool(TRUE)));
+  } else if (g_strcmp0(method, "quitApp") == 0) {
+    GApplication* app = g_application_get_default();
+    if (app != nullptr) {
+      g_application_quit(app);
+    }
+    response = FL_METHOD_RESPONSE(
+        fl_method_success_response_new(fl_value_new_bool(TRUE)));
   } else {
     response = FL_METHOD_RESPONSE(fl_method_not_implemented_response_new());
   }
@@ -58,6 +75,7 @@ static void my_application_activate(GApplication* application) {
   // Single-instance: focus the existing window instead of opening a second one.
   GList* windows = gtk_application_get_windows(GTK_APPLICATION(application));
   if (windows != nullptr && windows->data != nullptr) {
+    self->start_hidden = FALSE;
     gtk_window_present(GTK_WINDOW(windows->data));
     return;
   }
@@ -133,12 +151,24 @@ static gboolean my_application_local_command_line(GApplication* application,
   MyApplication* self = MY_APPLICATION(application);
   // Strip out the first argument as it is the binary name.
   self->dart_entrypoint_arguments = g_strdupv(*arguments + 1);
+  self->start_hidden = FALSE;
+  for (gchar** arg = self->dart_entrypoint_arguments; arg != nullptr && *arg != nullptr; ++arg) {
+    if (g_strcmp0(*arg, "--hidden") == 0) {
+      self->start_hidden = TRUE;
+      break;
+    }
+  }
 
   g_autoptr(GError) error = nullptr;
   if (!g_application_register(application, nullptr, &error)) {
     g_warning("Failed to register: %s", error->message);
     *exit_status = 1;
     return TRUE;
+  }
+
+  // Keep running in the background when started with --hidden.
+  if (self->start_hidden && !g_application_get_is_remote(application)) {
+    g_application_hold(application);
   }
 
   g_application_activate(application);
