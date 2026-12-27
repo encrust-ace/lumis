@@ -79,5 +79,25 @@ void main() {
       }
       expect(LedFxGradients.byId('missing').id, LedFxGradients.all.first.id);
     });
+
+    test('density parity across short WS2811 (20 px) and dense WS2812 (144 px)',
+        () {
+      for (final mode in EffectMode.values.where((m) => m.isAudioReactive)) {
+        for (final count in [1, 20, 144]) {
+          final renderer = EffectRenderer();
+          final out = renderer.render(
+            mode: mode,
+            pixelCount: count,
+            audio: audio,
+            primaryColor: const RgbColor(255, 120, 60),
+            brightness: 220,
+            elapsedSeconds: 0.35,
+            params: const EffectParams(blur: 2.0, speed: 1.0, decay: 0.85),
+          );
+          expect(out.length, count * 3, reason: 'mode=$mode count=$count');
+          expect(out.any((b) => b > 0), isTrue, reason: 'mode=$mode count=$count');
+        }
+      }
+    });
   });
 }

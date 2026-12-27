@@ -928,19 +928,23 @@ class ScreenSyncSampler {
       result[o + 2] = (b * scale).clamp(0.0, 255.0);
     }
 
-    // Spatial smoothing pass for stands and wings so LEDs blend seamlessly
-    // regardless of whether the strip has 15, 60, or 200 LEDs.
-    if ((isStand || isWing) && leds.length >= 3) {
-      final copy = List<double>.from(result);
-      for (var i = 0; i < leds.length; i++) {
-        final prev = (i > 0 ? i - 1 : 0) * 3;
-        final curr = i * 3;
-        final next = (i < leds.length - 1 ? i + 1 : leds.length - 1) * 3;
-        result[curr] = copy[prev] * 0.25 + copy[curr] * 0.5 + copy[next] * 0.25;
-        result[curr + 1] =
-            copy[prev + 1] * 0.25 + copy[curr + 1] * 0.5 + copy[next + 1] * 0.25;
-        result[curr + 2] =
-            copy[prev + 2] * 0.25 + copy[curr + 2] * 0.5 + copy[next + 2] * 0.25;
+    // Density-aware spatial smoothing for stands and wings:
+    // skip on very short strips (< 8 px), 1 pass on medium strips,
+    // and 2 passes on dense WS2812 strips (>= 96 px).
+    if ((isStand || isWing) && leds.length >= 8) {
+      final passes = leds.length >= 96 ? 2 : 1;
+      for (var p = 0; p < passes; p++) {
+        final copy = List<double>.from(result);
+        for (var i = 0; i < leds.length; i++) {
+          final prev = (i > 0 ? i - 1 : 0) * 3;
+          final curr = i * 3;
+          final next = (i < leds.length - 1 ? i + 1 : leds.length - 1) * 3;
+          result[curr] = copy[prev] * 0.25 + copy[curr] * 0.5 + copy[next] * 0.25;
+          result[curr + 1] =
+              copy[prev + 1] * 0.25 + copy[curr + 1] * 0.5 + copy[next + 1] * 0.25;
+          result[curr + 2] =
+              copy[prev + 2] * 0.25 + copy[curr + 2] * 0.5 + copy[next + 2] * 0.25;
+        }
       }
     }
     return result;

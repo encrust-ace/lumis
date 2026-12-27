@@ -51,6 +51,15 @@ class EffectRenderer {
   double _sparkFlash = 0;
   final math.Random _rng = math.Random(42);
 
+  // Precomputed 256-entry Gamma LUT (gamma = 1.25) — eliminates per-pixel pow().
+  static final Float32List _gammaLut = () {
+    final lut = Float32List(256);
+    for (var i = 0; i < 256; i++) {
+      lut[i] = math.pow(i / 255.0, 1.25).toDouble() * 255.0;
+    }
+    return lut;
+  }();
+
   void _ensureBuffers(int pixelCount) {
     final len = pixelCount * 3;
     if (_work.length != len) {
@@ -195,12 +204,10 @@ class EffectRenderer {
       _applyMirror(pixelCount);
     }
 
-    // 5. Quantize float buffer with master brightness & soft gamma curve
-    //    (gamma ~1.6 makes dark gradients rich and silky on WS2812/SK6812 strips).
+    // 5. Quantize float buffer with master brightness & precomputed Gamma LUT.
     for (var i = 0; i < len; i++) {
-      final v = (_work[i] / 255.0).clamp(0.0, 1.0);
-      final mapped = math.pow(v, 1.25).toDouble() * master;
-      out[i] = (mapped * 255.0).round().clamp(0, 255);
+      final idx = _work[i].round().clamp(0, 255);
+      out[i] = (_gammaLut[idx] * master).round().clamp(0, 255);
     }
 
     return out;
@@ -211,7 +218,10 @@ class EffectRenderer {
   void _renderScroll(int n, EffectParams params) {
     final len = n * 3;
     final fade = (0.90 + params.decay * 0.095).clamp(0.84, 0.99);
-    _scrollAccum += (0.45 + _smoothEnergy * 1.45) * params.speed;
+    // Normalize scroll step to strip length (60 px reference) so WS2811 grouped
+    // strips and high-density WS2812 strips travel at the same visual speed.
+    final lenScale = (n / 60.0).clamp(0.35, 3.0);
+    _scrollAccum += (0.45 + _smoothEnergy * 1.45) * params.speed * lenScale;
     final shift = _scrollAccum.floor();
     _scrollAccum -= shift;
 
@@ -357,13 +367,16 @@ class EffectRenderer {
       }
     }
 
-    // Add hot white beat sparks near active edge
-    if (_sparkFlash > 0.25 && n > 4) {
-      final sparkCount = (1 + (_sparkFlash * 3)).round();
+    // Add hot white beat sparks scaled gently with strip pixel count so short
+    // WS2811 grouped strips don't flash oversized blocks.
+    if (_sparkFlash > 0.25 && n > 6) {
+      final sparkCount =
+          ((n / 60.0) * (1 + (_sparkFlash * 3))).round().clamp(1, 8);
+      final sparkScale = n < 30 ? 0.65 : 1.0;
       for (var s = 0; s < sparkCount; s++) {
         final pos = _rng.nextInt(n);
         final o = pos * 3;
-        final intensity = _sparkFlash * 255.0;
+        final intensity = _sparkFlash * 255.0 * sparkScale;
         _work[o] = math.min(255.0, _work[o] + intensity);
         _work[o + 1] = math.min(255.0, _work[o + 1] + intensity);
         _work[o + 2] = math.min(255.0, _work[o + 2] + intensity);
@@ -372,20 +385,25 @@ class EffectRenderer {
   }
 
   /// Classic LedFx **Bars**: crisp segmented equalizer blocks colored by the
-  /// active gradient.
+  /// active gradient. Adapts band count automatically for short WS2811 strips.
   void _renderBars(
     int n,
     LedFxGradient gradient,
     EffectParams params,
     double t,
   ) {
-    final bCount = math.max(1, _smoothBands.length);
+    final fullBands = math.max(1, _smoothBands.length);
+    final visibleBands = n < 32 ? math.max(1, math.min(fullBands, n ~/ 2)) : fullBands;
+    final useGapMask = n >= 32;
     for (var i = 0; i < n; i++) {
       final norm = n <= 1 ? 0.0 : i / (n - 1);
-      final band = (norm * bCount).floor().clamp(0, bCount - 1);
-      final level = _smoothBands.isEmpty ? 0.0 : _smoothBands[band];
-      final localPos = (norm * bCount) - band;
-      final gapMask = localPos > 0.12 && localPos < 0.88 ? 1.0 : 0.15;
+      final visBand = (norm * visibleBands).floor().clamp(0, visibleBands - 1);
+      final srcBand =
+          ((visBand * fullBands) ~/ visibleBands).clamp(0, fullBands - 1);
+      final level = _smoothBands.isEmpty ? 0.0 : _smoothBands[srcBand];
+      final localPos = (norm * visibleBands) - visBand;
+      final gapMask =
+          (!useGapMask || (localPos > 0.12 && localPos < 0.88)) ? 1.0 : 0.15;
       gradient.sampleFloatInto(
         norm + t * 0.06 * params.speed,
         level * gapMask,
@@ -445,10 +463,14 @@ class EffectRenderer {
     }
   }
 
-  /// Fast 3-tap weighted Gaussian-like blur run 1–2 passes depending on [sigma].
+  /// Fast 3-tap weighted Gaussian-like blur scaled by strip density (`n`) so
+  /// short WS2811 strips stay crisp while dense WS2812 strips look liquid-smooth.
   void _gaussianBlur1D(int n, double sigma) {
-    final passes = sigma > 1.8 ? 2 : 1;
-    final wCenter = (1.0 / (1.0 + sigma * 0.85)).clamp(0.28, 0.9);
+    if (n < 8) return;
+    final lenScale = (n / 60.0).clamp(0.45, 2.2);
+    final effSigma = sigma * lenScale;
+    final passes = (effSigma > 1.8 && n >= 48) ? 2 : 1;
+    final wCenter = (1.0 / (1.0 + effSigma * 0.75)).clamp(0.28, 0.9);
     final wSide = (1.0 - wCenter) * 0.5;
 
     for (var p = 0; p < passes; p++) {
