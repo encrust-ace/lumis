@@ -4,9 +4,9 @@ import '../core/haptics/lumis_haptics.dart';
 import '../features/diagnostics/diagnostics_screen.dart';
 import '../features/effects/effects_screen.dart';
 import '../features/effects/monitor_sync_controller.dart';
-import '../features/rooms/device_dialogs.dart';
-import '../features/rooms/room_controller.dart';
-import '../features/rooms/rooms_screen.dart';
+import '../features/lights/device_dialogs.dart';
+import '../features/lights/lights_controller.dart';
+import '../features/lights/lights_screen.dart';
 import 'system_theme.dart';
 import 'theme.dart';
 
@@ -115,7 +115,7 @@ class _LumisShellState extends State<_LumisShell> with WidgetsBindingObserver {
       builder: (context, _) {
         final wide = MediaQuery.sizeOf(context).width >= 760;
         final body = switch (_index) {
-          0 => RoomsScreen(controller: widget.controller),
+          0 => LightsScreen(controller: widget.controller),
           1 => EffectsScreen(
             controller: widget.controller,
             monitorSync: widget.monitorSync,
@@ -195,9 +195,9 @@ class _LumisShellState extends State<_LumisShell> with WidgetsBindingObserver {
                           labelType: NavigationRailLabelType.all,
                           destinations: const [
                             NavigationRailDestination(
-                              icon: Icon(Icons.home_outlined),
-                              selectedIcon: Icon(Icons.home),
-                              label: Text('Rooms'),
+                              icon: Icon(Icons.lightbulb_outline),
+                              selectedIcon: Icon(Icons.lightbulb),
+                              label: Text('Lights'),
                             ),
                             NavigationRailDestination(
                               icon: Icon(Icons.graphic_eq_outlined),
@@ -232,9 +232,9 @@ class _LumisShellState extends State<_LumisShell> with WidgetsBindingObserver {
                   },
                   destinations: const [
                     NavigationDestination(
-                      icon: Icon(Icons.home_outlined),
-                      selectedIcon: Icon(Icons.home),
-                      label: 'Rooms',
+                      icon: Icon(Icons.lightbulb_outline),
+                      selectedIcon: Icon(Icons.lightbulb),
+                      label: 'Lights',
                     ),
                     NavigationDestination(
                       icon: Icon(Icons.graphic_eq_outlined),

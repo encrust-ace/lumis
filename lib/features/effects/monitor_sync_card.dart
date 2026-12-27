@@ -6,7 +6,7 @@ import '../../app/theme.dart';
 import '../../core/engine/screen_sync_sampler.dart';
 import '../../core/haptics/lumis_haptics.dart';
 import '../../core/models/device.dart';
-import '../rooms/room_controller.dart';
+import '../lights/lights_controller.dart';
 import 'monitor_sync_controller.dart';
 
 /// Native Linux multi-zone Monitor Sync card (and Android LAN Remote Toggle).

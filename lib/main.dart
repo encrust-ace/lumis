@@ -8,7 +8,7 @@ import 'app/system_theme.dart';
 import 'core/engine/lumis_engine.dart';
 import 'data/registry/device_registry.dart';
 import 'features/effects/monitor_sync_controller.dart';
-import 'features/rooms/room_controller.dart';
+import 'features/lights/lights_controller.dart';
 
 const _storageChannel = MethodChannel('uk.encrustace.lumis/storage');
 

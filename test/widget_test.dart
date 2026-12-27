@@ -3,7 +3,7 @@ import 'package:lumis/app/lumis_app.dart';
 import 'package:lumis/core/engine/lumis_engine.dart';
 import 'package:lumis/core/models/device.dart';
 import 'package:lumis/data/registry/device_registry.dart';
-import 'package:lumis/features/rooms/room_controller.dart';
+import 'package:lumis/features/lights/lights_controller.dart';
 
 void main() {
   testWidgets('Lumis starts empty with Scan LAN and Add Device actions',
@@ -37,7 +37,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Desk'), findsOneWidget);
+    expect(find.textContaining('Desk'), findsWidgets);
+    expect(find.text('0 of 1 on'), findsOneWidget);
     expect(find.text('Desk Strip'), findsOneWidget);
 
     await tester.tap(find.text('Effects'));

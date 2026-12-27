@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/theme.dart';
 import '../../core/haptics/lumis_haptics.dart';
 import '../../core/models/device.dart';
-import 'room_controller.dart';
+import 'lights_controller.dart';
 
 /// Opens a dialog to create or rename a room.
 Future<void> showRoomEditorDialog(

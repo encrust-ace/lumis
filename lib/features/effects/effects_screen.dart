@@ -9,8 +9,8 @@ import '../../core/haptics/lumis_haptics.dart';
 import '../../core/models/color.dart';
 import '../../core/models/device.dart';
 import '../../core/models/scene.dart';
-import '../rooms/room_controller.dart';
-import '../rooms/rooms_screen.dart';
+import '../lights/lights_controller.dart';
+import '../lights/lights_screen.dart';
 import 'monitor_sync_card.dart';
 import 'monitor_sync_controller.dart';
 

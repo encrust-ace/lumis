@@ -6,9 +6,9 @@ import '../../core/engine/engine_protocol.dart';
 import '../../core/haptics/lumis_haptics.dart';
 import '../../core/models/device.dart';
 import '../effects/monitor_sync_controller.dart';
-import '../rooms/device_dialogs.dart';
-import '../rooms/room_controller.dart';
-import '../rooms/rooms_screen.dart';
+import '../lights/device_dialogs.dart';
+import '../lights/lights_controller.dart';
+import '../lights/lights_screen.dart';
 
 class DiagnosticsScreen extends StatelessWidget {
   const DiagnosticsScreen({

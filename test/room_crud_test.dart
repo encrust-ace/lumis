@@ -6,7 +6,7 @@ import 'package:lumis/core/models/device.dart';
 import 'package:lumis/core/models/scene.dart';
 import 'package:lumis/data/registry/device_registry.dart';
 import 'package:lumis/features/effects/monitor_sync_controller.dart';
-import 'package:lumis/features/rooms/room_controller.dart';
+import 'package:lumis/features/lights/lights_controller.dart';
 
 void main() {
   test('RoomController supports full room and device CRUD with persistence',
