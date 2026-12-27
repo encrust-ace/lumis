@@ -43,6 +43,8 @@ class MonitorSyncRemoteServer {
     required this.statusProvider,
     required this.onStart,
     required this.onStop,
+    this.configProvider,
+    this.onUpdateConfig,
     this.port = defaultPort,
   });
 
@@ -51,11 +53,33 @@ class MonitorSyncRemoteServer {
   final MonitorSyncRemoteStatus Function() statusProvider;
   final Future<void> Function() onStart;
   final Future<void> Function() onStop;
+  final Map<String, dynamic> Function()? configProvider;
+  final Future<Map<String, dynamic>> Function(Map<String, dynamic> configJson)?
+      onUpdateConfig;
   final int port;
 
   HttpServer? _server;
+  final Set<HttpResponse> _eventClients = {};
 
   bool get isRunning => _server != null;
+
+  /// Pushes the latest status + config snapshot to all connected SSE clients.
+  void broadcastState() {
+    if (_eventClients.isEmpty) return;
+    final payload = jsonEncode({
+      'status': statusProvider().toJson(),
+      if (configProvider != null) 'config': configProvider!(),
+    });
+    final chunk = 'data: $payload\n\n';
+    for (final client in List<HttpResponse>.from(_eventClients)) {
+      try {
+        client.write(chunk);
+        unawaited(client.flush().catchError((_) {}));
+      } catch (_) {
+        _eventClients.remove(client);
+      }
+    }
+  }
 
   Future<void> start() async {
     if (_server != null) return;
@@ -70,9 +94,35 @@ class MonitorSyncRemoteServer {
   Future<void> _serve(HttpServer server) async {
     await for (final req in server) {
       final res = req.response;
+      final path = req.uri.path;
+      if (req.method == 'GET' && path == '/api/monitor-sync/events') {
+        res.statusCode = HttpStatus.ok;
+        res.headers.set(HttpHeaders.contentTypeHeader, 'text/event-stream');
+        res.headers.set(HttpHeaders.cacheControlHeader, 'no-cache');
+        res.headers.set(HttpHeaders.connectionHeader, 'keep-alive');
+        res.bufferOutput = false;
+        _eventClients.add(res);
+        final initial = jsonEncode({
+          'status': statusProvider().toJson(),
+          if (configProvider != null) 'config': configProvider!(),
+        });
+        try {
+          res.write('data: $initial\n\n');
+          unawaited(res.flush().catchError((_) {}));
+        } catch (_) {
+          _eventClients.remove(res);
+          continue;
+        }
+        unawaited(
+          res.done
+              .whenComplete(() => _eventClients.remove(res))
+              .catchError((_) => _eventClients.remove(res)),
+        );
+        continue;
+      }
+
       res.headers.contentType = ContentType.json;
       try {
-        final path = req.uri.path;
         if (req.method == 'GET' && path == '/api/monitor-sync/status') {
           res.statusCode = HttpStatus.ok;
           res.write(jsonEncode(statusProvider().toJson()));
@@ -84,6 +134,30 @@ class MonitorSyncRemoteServer {
           await onStop();
           res.statusCode = HttpStatus.ok;
           res.write(jsonEncode(statusProvider().toJson()));
+        } else if (req.method == 'GET' && path == '/api/monitor-sync/config') {
+          if (configProvider == null) {
+            res.statusCode = HttpStatus.notImplemented;
+            res.write(jsonEncode({'error': 'config not supported'}));
+          } else {
+            res.statusCode = HttpStatus.ok;
+            res.write(jsonEncode(configProvider!()));
+          }
+        } else if (req.method == 'POST' && path == '/api/monitor-sync/config') {
+          if (onUpdateConfig == null) {
+            res.statusCode = HttpStatus.notImplemented;
+            res.write(jsonEncode({'error': 'config update not supported'}));
+          } else {
+            final raw = await utf8.decoder.bind(req).join();
+            final decoded = jsonDecode(raw);
+            if (decoded is! Map<String, dynamic>) {
+              res.statusCode = HttpStatus.badRequest;
+              res.write(jsonEncode({'error': 'expected JSON object'}));
+            } else {
+              final updated = await onUpdateConfig!(decoded);
+              res.statusCode = HttpStatus.ok;
+              res.write(jsonEncode(updated));
+            }
+          }
         } else {
           res.statusCode = HttpStatus.notFound;
           res.write(jsonEncode({'error': 'not found'}));
@@ -98,6 +172,12 @@ class MonitorSyncRemoteServer {
   }
 
   Future<void> stop() async {
+    for (final client in List<HttpResponse>.from(_eventClients)) {
+      try {
+        unawaited(client.close().catchError((_) {}));
+      } catch (_) {}
+    }
+    _eventClients.clear();
     await _server?.close(force: true);
     _server = null;
   }
@@ -131,27 +211,119 @@ class MonitorSyncRemoteClient {
   Future<MonitorSyncRemoteStatus?> fetchStatus(
     String host, {
     Duration timeout = const Duration(milliseconds: 1200),
-  }) =>
-      _request(host, 'GET', '/api/monitor-sync/status', timeout);
+  }) async {
+    final json =
+        await _requestJson(host, 'GET', '/api/monitor-sync/status', timeout);
+    return json == null ? null : MonitorSyncRemoteStatus.fromJson(json);
+  }
 
   Future<MonitorSyncRemoteStatus?> startSync(
     String host, {
     Duration timeout = const Duration(milliseconds: 2000),
-  }) =>
-      _request(host, 'POST', '/api/monitor-sync/start', timeout);
+  }) async {
+    final json =
+        await _requestJson(host, 'POST', '/api/monitor-sync/start', timeout);
+    return json == null ? null : MonitorSyncRemoteStatus.fromJson(json);
+  }
 
   Future<MonitorSyncRemoteStatus?> stopSync(
     String host, {
     Duration timeout = const Duration(milliseconds: 2000),
-  }) =>
-      _request(host, 'POST', '/api/monitor-sync/stop', timeout);
+  }) async {
+    final json =
+        await _requestJson(host, 'POST', '/api/monitor-sync/stop', timeout);
+    return json == null ? null : MonitorSyncRemoteStatus.fromJson(json);
+  }
 
-  Future<MonitorSyncRemoteStatus?> _request(
+  Future<Map<String, dynamic>?> fetchConfig(
+    String host, {
+    Duration timeout = const Duration(milliseconds: 1500),
+  }) =>
+      _requestJson(host, 'GET', '/api/monitor-sync/config', timeout);
+
+  Future<Map<String, dynamic>?> updateConfig(
+    String host,
+    Map<String, dynamic> configJson, {
+    Duration timeout = const Duration(milliseconds: 2000),
+  }) =>
+      _requestJson(
+        host,
+        'POST',
+        '/api/monitor-sync/config',
+        timeout,
+        body: configJson,
+      );
+
+  /// Subscribes to live desktop status + config updates over SSE.
+  Stream<Map<String, dynamic>> watchEvents(String host) {
+    final trimmed = host.trim();
+    late final StreamController<Map<String, dynamic>> controller;
+    HttpClient? client;
+    StreamSubscription<String>? lineSub;
+
+    controller = StreamController<Map<String, dynamic>>(
+      onListen: () async {
+        if (trimmed.isEmpty) {
+          await controller.close();
+          return;
+        }
+        client = HttpClient()
+          ..connectionTimeout = const Duration(milliseconds: 2000);
+        try {
+          final uri = Uri(
+            scheme: 'http',
+            host: trimmed,
+            port: port,
+            path: '/api/monitor-sync/events',
+          );
+          final req = await client!.getUrl(uri);
+          req.headers.set(HttpHeaders.acceptHeader, 'text/event-stream');
+          final res = await req.close();
+          if (res.statusCode < 200 || res.statusCode >= 300) {
+            await controller.close();
+            return;
+          }
+          lineSub = res
+              .transform(utf8.decoder)
+              .transform(const LineSplitter())
+              .listen(
+            (line) {
+              if (!line.startsWith('data:')) return;
+              final raw = line.substring(5).trim();
+              if (raw.isEmpty) return;
+              try {
+                final decoded = jsonDecode(raw);
+                if (decoded is Map<String, dynamic> && !controller.isClosed) {
+                  controller.add(decoded);
+                }
+              } catch (_) {}
+            },
+            onError: (_) {
+              if (!controller.isClosed) unawaited(controller.close());
+            },
+            onDone: () {
+              if (!controller.isClosed) unawaited(controller.close());
+            },
+          );
+        } catch (_) {
+          if (!controller.isClosed) unawaited(controller.close());
+        }
+      },
+      onCancel: () async {
+        await lineSub?.cancel();
+        client?.close(force: true);
+      },
+    );
+    return controller.stream;
+  }
+
+  Future<Map<String, dynamic>?> _requestJson(
     String host,
     String method,
     String path,
-    Duration timeout,
-  ) async {
+    Duration timeout, {
+    Map<String, dynamic>? body,
+  }) async {
     final trimmed = host.trim();
     if (trimmed.isEmpty) return null;
     final client = HttpClient()..connectionTimeout = timeout;
@@ -162,12 +334,18 @@ class MonitorSyncRemoteClient {
               : client.getUrl(uri))
           .timeout(timeout);
       req.persistentConnection = false;
+      if (body != null) {
+        final bytes = utf8.encode(jsonEncode(body));
+        req.headers.contentType = ContentType.json;
+        req.contentLength = bytes.length;
+        req.add(bytes);
+      }
       final res = await req.close().timeout(timeout);
-      final body = await res.transform(utf8.decoder).join().timeout(timeout);
+      final text = await res.transform(utf8.decoder).join().timeout(timeout);
       if (res.statusCode < 200 || res.statusCode >= 300) return null;
-      final json = jsonDecode(body);
+      final json = jsonDecode(text);
       if (json is! Map<String, dynamic>) return null;
-      return MonitorSyncRemoteStatus.fromJson(json);
+      return json;
     } catch (_) {
       return null;
     } finally {

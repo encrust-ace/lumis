@@ -41,11 +41,15 @@ class EffectsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final hasVideoTab = monitorSync != null;
+    final selectedTab = hasVideoTab ? controller.effectsTabIndex : 0;
+    final videoClaimedIds = controller.videoSyncDeviceIds;
+
     final allDdpDevices = controller.devices
         .where((d) => d.capabilities.supportsDdp)
         .toList(growable: false);
     final activeTargets = allDdpDevices
-        .where((d) => d.streamingEnabled)
+        .where((d) => d.streamingEnabled && !videoClaimedIds.contains(d.id))
         .toList(growable: false);
 
     return ValueListenableBuilder<EngineTelemetry>(
@@ -57,15 +61,40 @@ class EffectsScreen extends StatelessWidget {
         return ListView(
           padding: const EdgeInsets.fromLTRB(10, 8, 10, 24),
           children: [
-            // 0. Native Linux Monitor Backlight Sync (or Android remote toggle)
-            if (monitorSync != null) ...[
-              MonitorSyncCard(
-                monitorSync: monitorSync!,
-                roomController: controller,
+            if (hasVideoTab) ...[
+              SizedBox(
+                width: double.infinity,
+                child: SegmentedButton<int>(
+                  showSelectedIcon: false,
+                  segments: const [
+                    ButtonSegment<int>(
+                      value: 0,
+                      icon: Icon(Icons.graphic_eq, size: 17),
+                      label: Text('Audio'),
+                    ),
+                    ButtonSegment<int>(
+                      value: 1,
+                      icon: Icon(Icons.desktop_windows_outlined, size: 17),
+                      label: Text('Video'),
+                    ),
+                  ],
+                  selected: {selectedTab},
+                  onSelectionChanged: (selection) {
+                    if (selection.isEmpty) return;
+                    LumisHaptics.tick();
+                    controller.setEffectsTabIndex(selection.first);
+                  },
+                ),
               ),
               const SizedBox(height: 12),
             ],
 
+            if (selectedTab == 1 && monitorSync != null) ...[
+              MonitorSyncCard(
+                monitorSync: monitorSync!,
+                roomController: controller,
+              ),
+            ] else ...[
             // 1. Live preview + target status
             Card(
               child: Padding(
@@ -636,6 +665,7 @@ class EffectsScreen extends StatelessWidget {
                 _TargetDeviceCard(
                   device: d,
                   roomName: _roomNameFor(d.roomId),
+                  claimedByVideoSync: videoClaimedIds.contains(d.id),
                   onToggle: (v) {
                     LumisHaptics.toggle();
                     controller.toggleStreamingForDevice(d.id, v);
@@ -643,6 +673,7 @@ class EffectsScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 8),
               ],
+            ],
           ],
         );
       },
@@ -746,11 +777,13 @@ class _TargetDeviceCard extends StatelessWidget {
     required this.device,
     required this.roomName,
     required this.onToggle,
+    this.claimedByVideoSync = false,
   });
 
   final LightDevice device;
   final String roomName;
   final ValueChanged<bool> onToggle;
+  final bool claimedByVideoSync;
 
   @override
   Widget build(BuildContext context) {
@@ -769,6 +802,25 @@ class _TargetDeviceCard extends StatelessWidget {
               Text(
                 '$roomName · ${device.host}:${device.ddpPort} · ${device.capabilities.pixelCount}px',
               ),
+              if (claimedByVideoSync && device.streamingEnabled)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: LumisTheme.warnAmber.withValues(alpha: 0.16),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: const Text(
+                    'Paused · Video Sync active',
+                    style: TextStyle(
+                      color: LumisTheme.warnAmber,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
               ReachabilityBadge(
                 status: device.reachability,
                 rttMs: device.lastRttMs,

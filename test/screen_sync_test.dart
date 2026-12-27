@@ -206,5 +206,42 @@ void main() {
       final roundtrip = ScreenSyncConfig.fromJson(intense.toJson());
       expect(roundtrip.intensity, SyncIntensity.intense);
     });
+
+    test('MonitorSyncRemoteServer & Client fetch and update config over HTTP',
+        () async {
+      var cfg = const ScreenSyncConfig(fps: 30, intensity: SyncIntensity.high);
+      final server = MonitorSyncRemoteServer(
+        port: 41891,
+        statusProvider: () => const MonitorSyncRemoteStatus(
+          running: false,
+          fps: 0,
+          targetIp: '192.168.1.100',
+          leds: 104,
+          hostname: 'test-pc',
+        ),
+        onStart: () async {},
+        onStop: () async {},
+        configProvider: () => cfg.toJson(),
+        onUpdateConfig: (json) async {
+          cfg = ScreenSyncConfig.fromJson(json);
+          return cfg.toJson();
+        },
+      );
+      await server.start();
+      try {
+        final client = MonitorSyncRemoteClient(port: 41891);
+        final fetched = await client.fetchConfig('127.0.0.1');
+        expect(fetched, isNotNull);
+        expect(ScreenSyncConfig.fromJson(fetched!).fps, 30);
+
+        final next = cfg.withIntensity(SyncIntensity.subtle).copyWith(fps: 20);
+        final updated = await client.updateConfig('127.0.0.1', next.toJson());
+        expect(updated, isNotNull);
+        expect(cfg.intensity, SyncIntensity.subtle);
+        expect(cfg.fps, 20);
+      } finally {
+        await server.stop();
+      }
+    });
   });
 }

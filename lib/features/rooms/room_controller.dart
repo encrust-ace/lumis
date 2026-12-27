@@ -88,8 +88,38 @@ class RoomController extends ChangeNotifier {
   List<ScenePreset> scenesForRoom(String roomId) =>
       _scenes.where((s) => s.roomId == roomId).toList(growable: false);
 
+  int _effectsTabIndex = 0;
+  Set<String> _videoSyncDeviceIds = const {};
+
+  int get effectsTabIndex => _effectsTabIndex;
+  Set<String> get videoSyncDeviceIds => _videoSyncDeviceIds;
+
+  void setEffectsTabIndex(int index) {
+    final clamped = index.clamp(0, 1);
+    if (clamped == _effectsTabIndex) return;
+    _effectsTabIndex = clamped;
+    notifyListeners();
+  }
+
+  /// Marks devices currently driven by Monitor/Video Sync so the Audio engine
+  /// automatically pauses streaming to them (Option A: Video Sync priority).
+  void setVideoSyncDeviceIds(Set<String> ids) {
+    if (_videoSyncDeviceIds.length == ids.length &&
+        _videoSyncDeviceIds.containsAll(ids)) {
+      return;
+    }
+    _videoSyncDeviceIds = Set<String>.unmodifiable(ids);
+    _engine.configure(targets: streamTargets);
+    notifyListeners();
+  }
+
   List<StreamTarget> get streamTargets => _devices
-      .where((d) => d.streamingEnabled && d.capabilities.supportsDdp)
+      .where(
+        (d) =>
+            d.streamingEnabled &&
+            d.capabilities.supportsDdp &&
+            !_videoSyncDeviceIds.contains(d.id),
+      )
       .map(
         (d) => StreamTarget(
           deviceId: d.id,

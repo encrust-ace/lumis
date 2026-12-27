@@ -33,6 +33,8 @@ class SystemThemeController extends ChangeNotifier {
       // Fallback safely to Flutter's ThemeMode.system + default accent.
     }
 
+    // Live stream channel is only implemented on Linux (XDG Desktop Portal).
+    if (!Platform.isLinux) return;
     try {
       _sub = _eventChannel.receiveBroadcastStream().listen(
         (event) {

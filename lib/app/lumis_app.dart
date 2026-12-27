@@ -67,12 +67,36 @@ class _LumisShellState extends State<_LumisShell> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    widget.monitorSync?.addListener(_syncVideoPriority);
+    _syncVideoPriority();
   }
 
   @override
   void dispose() {
+    widget.monitorSync?.removeListener(_syncVideoPriority);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  void _syncVideoPriority() {
+    final ms = widget.monitorSync;
+    if (ms == null) return;
+    final Set<String> claimed;
+    if (ms.isLinuxNative) {
+      claimed = ms.running
+          ? ms.enabledTargets.map((t) => t.deviceId).toSet()
+          : const <String>{};
+    } else {
+      final remoteRunning = ms.remoteStatus?.running ?? false;
+      final remoteCfg = ms.remoteConfig;
+      claimed = (remoteRunning && remoteCfg != null)
+          ? remoteCfg.targets
+              .where((t) => t.enabled)
+              .map((t) => t.deviceId)
+              .toSet()
+          : const <String>{};
+    }
+    widget.controller.setVideoSyncDeviceIds(claimed);
   }
 
   @override

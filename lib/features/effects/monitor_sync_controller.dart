@@ -41,7 +41,11 @@ class MonitorSyncController extends ChangeNotifier {
   String? _statusMessage;
   String? _localIp;
   MonitorSyncRemoteStatus? _remoteStatus;
+  ScreenSyncConfig? _remoteConfig;
+  StreamSubscription<Map<String, dynamic>>? _remoteEventSub;
+  String? _remoteEventHost;
   bool _remoteBusy = false;
+  Timer? _remoteConfigDebounce;
 
   bool get isLinuxNative => Platform.isLinux;
   ScreenSyncConfig get config => _config;
@@ -51,6 +55,8 @@ class MonitorSyncController extends ChangeNotifier {
   String? get localIp => _localIp;
   int get remotePort => MonitorSyncRemoteServer.defaultPort;
   MonitorSyncRemoteStatus? get remoteStatus => _remoteStatus;
+  ScreenSyncConfig? get remoteConfig => _remoteConfig;
+  bool get isRemoteOnline => _remoteStatus != null;
   bool get remoteBusy => _remoteBusy;
 
   List<SyncZoneTarget> get enabledTargets =>
@@ -93,9 +99,21 @@ class MonitorSyncController extends ChangeNotifier {
         ),
         onStart: start,
         onStop: stop,
+        configProvider: () => _config.toJson(),
+        onUpdateConfig: (json) async {
+          final incoming = ScreenSyncConfig.fromJson(json)
+              .copyWith(remoteHost: _config.remoteHost);
+          await updateConfig(incoming);
+          return _config.toJson();
+        },
       );
       await _remoteServer!.start();
       notifyListeners();
+    } else if (_enablePlatformChannels &&
+        _config.remoteHost.trim().isNotEmpty) {
+      // Silently probe desktop PC on launch so Android shows remote config
+      // automatically whenever the desktop app is active.
+      unawaited(refreshRemoteStatus(silent: true));
     }
   }
 
@@ -130,6 +148,7 @@ class MonitorSyncController extends ChangeNotifier {
   Future<void> updateConfig(ScreenSyncConfig next) async {
     _config = next;
     _workerSendPort?.send(MonitorSyncConfigCmd(_config.toJson()));
+    _remoteServer?.broadcastState();
     notifyListeners();
     await _saveConfig();
   }
@@ -199,6 +218,7 @@ class MonitorSyncController extends ChangeNotifier {
 
     _statusMessage = null;
     _running = true;
+    _remoteServer?.broadcastState();
     notifyListeners();
 
     try {
@@ -278,6 +298,7 @@ class MonitorSyncController extends ChangeNotifier {
       } catch (_) {}
     }
     await _stopWorker();
+    _remoteServer?.broadcastState();
     if (_config.releaseOnExit) {
       final released = <String>{};
       for (final t in _config.targets) {
@@ -314,30 +335,147 @@ class MonitorSyncController extends ChangeNotifier {
   // Android Remote Toggle Client
   // ---------------------------------------------------------------------------
 
+  void _connectRemoteEvents(String host) {
+    if (_remoteEventHost == host && _remoteEventSub != null) return;
+    _disconnectRemoteEvents();
+    _remoteEventHost = host;
+    _remoteEventSub = _remoteClient.watchEvents(host).listen(
+      (event) {
+        final s = event['status'];
+        if (s is Map<String, dynamic>) {
+          _remoteStatus = MonitorSyncRemoteStatus.fromJson(s);
+        }
+        final c = event['config'];
+        if (c is Map<String, dynamic>) {
+          _remoteConfig = ScreenSyncConfig.fromJson(c);
+        }
+        _statusMessage = null;
+        notifyListeners();
+      },
+      onDone: () {
+        _remoteEventSub = null;
+        _remoteEventHost = null;
+      },
+    );
+  }
+
+  void _disconnectRemoteEvents() {
+    unawaited(_remoteEventSub?.cancel());
+    _remoteEventSub = null;
+    _remoteEventHost = null;
+  }
+
   Future<void> setRemoteHost(String host) async {
+    _disconnectRemoteEvents();
     _config = _config.copyWith(remoteHost: host.trim());
+    _remoteStatus = null;
+    _remoteConfig = null;
     notifyListeners();
     await _saveConfig();
   }
 
-  Future<void> refreshRemoteStatus() async {
+  Future<void> refreshRemoteStatus({bool silent = false}) async {
     final host = _config.remoteHost.trim();
     if (host.isEmpty) {
+      _disconnectRemoteEvents();
       _remoteStatus = null;
-      _statusMessage = 'Enter your Linux desktop IP first.';
+      _remoteConfig = null;
+      if (!silent) {
+        _statusMessage = 'Enter your Linux desktop IP first.';
+      }
       notifyListeners();
       return;
     }
-    _remoteBusy = true;
-    _statusMessage = null;
-    notifyListeners();
+    if (!silent) {
+      _remoteBusy = true;
+      _statusMessage = null;
+      notifyListeners();
+    }
     final status = await _remoteClient.fetchStatus(host);
+    Map<String, dynamic>? cfgJson;
+    if (status != null) {
+      cfgJson = await _remoteClient.fetchConfig(host);
+    }
     _remoteBusy = false;
     _remoteStatus = status;
-    if (status == null) {
-      _statusMessage = 'Desktop unreachable at $host:$remotePort';
+    _remoteConfig =
+        cfgJson != null ? ScreenSyncConfig.fromJson(cfgJson) : null;
+    if (status != null) {
+      _statusMessage = null;
+      _connectRemoteEvents(host);
+    } else {
+      _disconnectRemoteEvents();
+      if (!silent) {
+        _statusMessage = 'Desktop unreachable at $host:$remotePort';
+      }
     }
     notifyListeners();
+  }
+
+  Future<void> updateRemoteConfig(
+    ScreenSyncConfig next, {
+    bool debounce = false,
+  }) async {
+    final host = _config.remoteHost.trim();
+    if (host.isEmpty) return;
+    _remoteConfig = next;
+    notifyListeners();
+
+    Future<void> push() async {
+      final res = await _remoteClient.updateConfig(host, next.toJson());
+      if (res == null) {
+        _statusMessage = 'Failed to sync config to $host:$remotePort';
+        notifyListeners();
+      } else {
+        _statusMessage = null;
+      }
+    }
+
+    _remoteConfigDebounce?.cancel();
+    if (debounce) {
+      _remoteConfigDebounce = Timer(const Duration(milliseconds: 120), () {
+        unawaited(push());
+      });
+    } else {
+      await push();
+    }
+  }
+
+  Future<void> addOrUpdateRemoteTarget(SyncZoneTarget target) async {
+    final current = _remoteConfig;
+    if (current == null) return;
+    final list = List<SyncZoneTarget>.from(current.targets);
+    final idx = list.indexWhere((t) => t.deviceId == target.deviceId);
+    if (idx >= 0) {
+      list[idx] = target;
+    } else {
+      list.add(target);
+    }
+    final firstWled = list.where((t) => t.protocol == LightProtocol.wled);
+    await updateRemoteConfig(
+      current.copyWith(
+        targets: list,
+        wledIp: firstWled.isNotEmpty ? firstWled.first.host : current.wledIp,
+      ),
+    );
+  }
+
+  Future<void> toggleRemoteTarget(String deviceId, bool enabled) async {
+    final current = _remoteConfig;
+    if (current == null) return;
+    final list = current.targets
+        .map((t) => t.deviceId == deviceId ? t.copyWith(enabled: enabled) : t)
+        .toList(growable: false);
+    await updateRemoteConfig(current.copyWith(targets: list));
+  }
+
+  Future<void> removeRemoteTarget(String deviceId) async {
+    final current = _remoteConfig;
+    if (current == null) return;
+    final list = current.targets
+        .where((t) => t.deviceId != deviceId)
+        .toList(growable: false);
+    await updateRemoteConfig(current.copyWith(targets: list));
   }
 
   Future<void> toggleRemoteSync(bool enable) async {
@@ -353,16 +491,29 @@ class MonitorSyncController extends ChangeNotifier {
     final status = enable
         ? await _remoteClient.startSync(host)
         : await _remoteClient.stopSync(host);
+    Map<String, dynamic>? cfgJson;
+    if (status != null && _remoteConfig == null) {
+      cfgJson = await _remoteClient.fetchConfig(host);
+    }
     _remoteBusy = false;
     _remoteStatus = status;
+    if (cfgJson != null) {
+      _remoteConfig = ScreenSyncConfig.fromJson(cfgJson);
+    }
     if (status == null) {
+      _disconnectRemoteEvents();
+      _remoteConfig = null;
       _statusMessage = 'Desktop unreachable at $host:$remotePort';
+    } else {
+      _connectRemoteEvents(host);
     }
     notifyListeners();
   }
 
   @override
   Future<void> dispose() async {
+    _disconnectRemoteEvents();
+    _remoteConfigDebounce?.cancel();
     await stop();
     await _remoteServer?.stop();
     super.dispose();
