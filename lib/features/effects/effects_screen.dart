@@ -528,6 +528,17 @@ class EffectsScreen extends StatelessWidget {
                         controller.setTargetFps(fps);
                       },
                     ),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton.icon(
+                        onPressed: () {
+                          LumisHaptics.confirm();
+                          controller.resetEffectDefaults();
+                        },
+                        icon: const Icon(Icons.restart_alt_rounded, size: 18),
+                        label: const Text('Reset defaults'),
+                      ),
+                    ),
                   ],
                 ),
               ),

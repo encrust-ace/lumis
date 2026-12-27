@@ -552,6 +552,31 @@ class RoomController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Restores all audio/effect tuning controls to their recommended defaults.
+  void resetEffectDefaults() {
+    _gainMode = GainMode.auto;
+    _manualGain = 1.0;
+    _noiseGate = 0.05;
+    _gradientId = 'blade';
+    _mirror = true;
+    _blur = 1.6;
+    _decay = 0.88;
+    _speed = 1.0;
+    _targetFps = 30;
+    _engine.configure(
+      targetFps: _targetFps,
+      gainMode: _gainMode,
+      manualGain: _manualGain,
+      noiseGate: _noiseGate,
+      gradientId: _gradientId,
+      mirror: _mirror,
+      blur: _blur,
+      decay: _decay,
+      speed: _speed,
+    );
+    notifyListeners();
+  }
+
   Future<void> _dispatch(String deviceId, LightCommand command) async {
     final idx = _devices.indexWhere((d) => d.id == deviceId);
     if (idx == -1) return;
