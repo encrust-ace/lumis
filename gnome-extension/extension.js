@@ -86,6 +86,9 @@ class LumisToggle extends QuickMenuToggle {
         this._running = false;
         this._online = false;
         this._updating = false;
+        this._launching = false;
+        this._waitTimerId = 0;
+        this._waitAttempts = 0;
 
         this.menu.setHeader('display-brightness-symbolic', 'Lumis', 'Monitor Sync');
 
@@ -101,7 +104,7 @@ class LumisToggle extends QuickMenuToggle {
         this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
 
         const openItem = new PopupMenu.PopupMenuItem('Open Lumis');
-        openItem.connect('activate', () => _launchLumis());
+        openItem.connect('activate', () => this._launchAndPoll());
         this.menu.addMenuItem(openItem);
 
         this.connect('clicked', () => this._onToggleClicked());
@@ -176,7 +179,47 @@ class LumisToggle extends QuickMenuToggle {
         this._updating = false;
     }
 
+    _clearWaitTimer() {
+        if (this._waitTimerId !== 0) {
+            GLib.Source.remove(this._waitTimerId);
+            this._waitTimerId = 0;
+        }
+    }
+
+    _launchAndPoll() {
+        if (this._launching)
+            return;
+        this._launching = true;
+        this._waitAttempts = 0;
+        this._updating = true;
+        this.checked = false;
+        this.subtitle = 'Starting…';
+        this._updating = false;
+        _launchLumis();
+
+        this._clearWaitTimer();
+        this._waitTimerId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 450, () => {
+            this._waitAttempts += 1;
+            this._requestJson('GET', '/status', null, status => {
+                if (status) {
+                    this._launching = false;
+                    this._clearWaitTimer();
+                    this._requestJson('GET', '/config', null, config => {
+                        this._applyState(status, config);
+                    });
+                } else if (this._waitAttempts >= 15) {
+                    this._launching = false;
+                    this._clearWaitTimer();
+                    this._applyState(null);
+                }
+            });
+            return GLib.SOURCE_CONTINUE;
+        });
+    }
+
     _refresh() {
+        if (this._launching)
+            return;
         this._requestJson('GET', '/status', null, status => {
             if (!status) {
                 this._applyState(null);
@@ -189,14 +232,16 @@ class LumisToggle extends QuickMenuToggle {
     }
 
     _onToggleClicked() {
-        if (this._updating)
+        if (this._updating || this._launching)
             return;
         if (!this._online) {
-            this.checked = false;
-            _launchLumis();
+            this._launchAndPoll();
             return;
         }
         const endpoint = this._running ? '/stop' : '/start';
+        this._updating = true;
+        this.subtitle = this._running ? 'Stopping…' : 'Starting…';
+        this._updating = false;
         this._requestJson('POST', endpoint, null, status => {
             this._applyState(status);
         });
@@ -204,7 +249,7 @@ class LumisToggle extends QuickMenuToggle {
 
     _setIntensity(preset) {
         if (!this._online || !this._cachedConfig) {
-            _launchLumis();
+            this._launchAndPoll();
             return;
         }
         const nextConfig = {
@@ -226,6 +271,7 @@ class LumisToggle extends QuickMenuToggle {
     }
 
     destroy() {
+        this._clearWaitTimer();
         if (this._session) {
             this._session.abort();
             this._session = null;
