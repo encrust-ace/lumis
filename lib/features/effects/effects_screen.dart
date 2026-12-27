@@ -193,41 +193,82 @@ class EffectsScreen extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      'MUSIC-REACTIVE',
-                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        color: Theme.of(context).colorScheme.primary,
-                        letterSpacing: 1.2,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Row(
+                    ValueListenableBuilder<bool>(
+                      valueListenable: controller.engine.hasMic,
+                      builder: (context, hasMic, _) => Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          for (final mode in EffectMode.values.where(
-                            (m) => m.isAudioReactive,
-                          )) ...[
-                            ChoiceChip(
-                              visualDensity: VisualDensity.compact,
-                              avatar: Icon(
-                                Icons.graphic_eq,
-                                size: 15,
-                                color: activeMode == mode
-                                    ? Theme.of(context).colorScheme.primary
-                                    : Theme.of(context).colorScheme.onSurfaceVariant,
+                          Row(
+                            children: [
+                              Text(
+                                'MUSIC-REACTIVE',
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .labelSmall
+                                    ?.copyWith(
+                                      color: hasMic
+                                          ? Theme.of(context)
+                                              .colorScheme
+                                              .primary
+                                          : Theme.of(context)
+                                              .colorScheme
+                                              .onSurfaceVariant,
+                                      letterSpacing: 1.2,
+                                    ),
                               ),
-                              label: Text(mode.label),
-                              selected: activeMode == mode,
-                              onSelected: (_) {
-                                LumisHaptics.tick();
-                                controller.setEffectMode(mode);
-                              },
-                              showCheckmark: false,
-                              side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
+                              if (!hasMic) ...[
+                                const SizedBox(width: 8),
+                                const Text(
+                                  '· No microphone detected',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: LumisTheme.warnAmber,
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          SingleChildScrollView(
+                            scrollDirection: Axis.horizontal,
+                            child: Row(
+                              children: [
+                                for (final mode in EffectMode.values.where(
+                                  (m) => m.isAudioReactive,
+                                )) ...[
+                                  ChoiceChip(
+                                    visualDensity: VisualDensity.compact,
+                                    avatar: Icon(
+                                      Icons.graphic_eq,
+                                      size: 15,
+                                      color: activeMode == mode && hasMic
+                                          ? Theme.of(context)
+                                              .colorScheme
+                                              .primary
+                                          : Theme.of(context)
+                                              .colorScheme
+                                              .onSurfaceVariant,
+                                    ),
+                                    label: Text(mode.label),
+                                    selected: activeMode == mode,
+                                    onSelected: hasMic
+                                        ? (_) {
+                                            LumisHaptics.tick();
+                                            controller.setEffectMode(mode);
+                                          }
+                                        : null,
+                                    showCheckmark: false,
+                                    side: BorderSide(
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .outlineVariant,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                ],
+                              ],
                             ),
-                            const SizedBox(width: 6),
-                          ],
+                          ),
                         ],
                       ),
                     ),

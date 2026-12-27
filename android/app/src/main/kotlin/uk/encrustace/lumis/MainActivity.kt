@@ -257,9 +257,14 @@ class MainActivity : FlutterActivity() {
             )
             val bufSize = maxOf(minBuf, fftSize * 4)
 
+            val audioSource = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                MediaRecorder.AudioSource.UNPROCESSED
+            } else {
+                MediaRecorder.AudioSource.MIC
+            }
             val recorder = try {
                 AudioRecord(
-                    MediaRecorder.AudioSource.MIC,
+                    audioSource,
                     sampleRate,
                     AudioFormat.CHANNEL_IN_MONO,
                     AudioFormat.ENCODING_PCM_16BIT,
@@ -282,7 +287,13 @@ class MainActivity : FlutterActivity() {
             val hann = DoubleArray(fftSize) { i ->
                 0.5 * (1.0 - cos(2.0 * PI * i / (fftSize - 1)))
             }
+            // Peak-hold accumulator emitted at ~33 Hz (every 30 ms) to match
+            // the 30 FPS DSP engine — halves UI/channel wakeups with zero lost beats.
+            val peakBands = DoubleArray(bandCount)
+            var peakEnergy = 0.0
+            var peakOnset = 0.0
             var prevEnergy = 0.0
+            var lastEmitNs = System.nanoTime()
 
             try {
                 recorder.startRecording()
@@ -301,14 +312,13 @@ class MainActivity : FlutterActivity() {
                     // Scale RMS so normal room music / voice maps comfortably into 0..1.
                     val rms = sqrt(sumSq / fftSize)
                     val energy = (rms * 4.5).coerceIn(0.0, 1.0)
-                    val onset = ((energy - prevEnergy) * 3.5).coerceIn(0.0, 1.0)
-                    prevEnergy = prevEnergy * 0.72 + energy * 0.28
+                    val onset = ((energy - prevEnergy) * 4.0).coerceIn(0.0, 1.0)
+                    prevEnergy = prevEnergy * 0.65 + energy * 0.35
 
                     fft(re, im)
 
                     // Group positive bins (1..fftSize/2) into 16 perceptual bands.
                     val half = fftSize / 2
-                    val payload = DoubleArray(bandCount + 2)
                     for (b in 0 until bandCount) {
                         val startBin = (b * b * half) / (bandCount * bandCount) + 1
                         val endBin = maxOf(
@@ -322,13 +332,28 @@ class MainActivity : FlutterActivity() {
                             count++
                         }
                         val avg = if (count > 0) magSum / count else 0.0
-                        payload[b] = (avg * 0.22).coerceIn(0.0, 1.0)
+                        val v = (avg * 0.22).coerceIn(0.0, 1.0)
+                        if (v > peakBands[b]) peakBands[b] = v
                     }
-                    payload[bandCount] = energy
-                    payload[bandCount + 1] = onset
+                    if (energy > peakEnergy) peakEnergy = energy
+                    if (onset > peakOnset) peakOnset = onset
 
-                    mainHandler.post {
-                        eventSink?.success(payload)
+                    val nowNs = System.nanoTime()
+                    if (nowNs - lastEmitNs >= 30_000_000L) {
+                        val payload = DoubleArray(bandCount + 2)
+                        for (b in 0 until bandCount) {
+                            payload[b] = peakBands[b]
+                            peakBands[b] = 0.0
+                        }
+                        payload[bandCount] = peakEnergy
+                        payload[bandCount + 1] = peakOnset
+                        peakEnergy = 0.0
+                        peakOnset = 0.0
+                        lastEmitNs = nowNs
+
+                        mainHandler.post {
+                            eventSink?.success(payload)
+                        }
                     }
                 }
             } catch (_: Exception) {

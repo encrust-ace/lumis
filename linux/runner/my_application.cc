@@ -2,6 +2,7 @@
 
 #include <flutter_linux/flutter_linux.h>
 
+#include "audio_capture.h"
 #include "flutter/generated_plugin_registrant.h"
 #include "remote_input.h"
 #include "screen_capture.h"
@@ -128,6 +129,7 @@ static void my_application_activate(GApplication* application) {
   gtk_widget_realize(GTK_WIDGET(view));
 
   fl_register_plugins(FL_PLUGIN_REGISTRY(view));
+  audio_capture_register(view);
   remote_input_register(view);
   screen_capture_register(view);
   system_theme_register(view);
@@ -188,6 +190,7 @@ static void my_application_startup(GApplication* application) {
 
 // Implements GApplication::shutdown.
 static void my_application_shutdown(GApplication* application) {
+  audio_capture_shutdown();
   remote_input_shutdown();
   screen_capture_shutdown();
   system_theme_shutdown();

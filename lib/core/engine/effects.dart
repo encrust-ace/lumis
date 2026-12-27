@@ -90,7 +90,7 @@ class EffectRenderer {
       _smoothBands = Float32List(bandCount);
     }
     final decayAlpha = (1.0 - params.decay.clamp(0.0, 0.96)).clamp(0.04, 0.65);
-    const attackAlpha = 0.68;
+    const attackAlpha = 0.88;
 
     double bassSum = 0, midSum = 0, highSum = 0;
     int bassN = 0, midN = 0, highN = 0;
@@ -114,14 +114,14 @@ class EffectRenderer {
     final rawMid = midN > 0 ? midSum / midN : audio.energy;
     final rawHigh = highN > 0 ? highSum / highN : audio.energy;
 
-    _smoothBass = _expFilter(_smoothBass, rawBass, 0.72, decayAlpha);
-    _smoothMid = _expFilter(_smoothMid, rawMid, 0.68, decayAlpha);
-    _smoothHigh = _expFilter(_smoothHigh, rawHigh, 0.75, decayAlpha * 1.15);
-    _smoothEnergy = _expFilter(_smoothEnergy, audio.energy, 0.68, decayAlpha);
+    _smoothBass = _expFilter(_smoothBass, rawBass, 0.90, decayAlpha);
+    _smoothMid = _expFilter(_smoothMid, rawMid, 0.86, decayAlpha);
+    _smoothHigh = _expFilter(_smoothHigh, rawHigh, 0.92, decayAlpha * 1.15);
+    _smoothEnergy = _expFilter(_smoothEnergy, audio.energy, 0.88, decayAlpha);
     _smoothBeat = _expFilter(
       _smoothBeat,
       audio.beat,
-      0.85,
+      0.95,
       (decayAlpha * 0.85).clamp(0.04, 0.45),
     );
 

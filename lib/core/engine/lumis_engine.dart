@@ -26,8 +26,11 @@ class LumisEngineController {
     EngineTelemetry.idle(),
   );
 
-  /// User-facing microphone status message (e.g. permission denied hint).
+  /// User-facing microphone status message (e.g. permission denied or no mic).
   final ValueNotifier<String?> micStatusMessage = ValueNotifier(null);
+
+  /// Whether a live microphone is available (checked on Linux desktop).
+  final ValueNotifier<bool> hasMic = ValueNotifier(true);
 
   Isolate? _isolate;
   SendPort? _workerPort;
@@ -70,6 +73,17 @@ class LumisEngineController {
           await stop();
         }
       });
+    } else if (Platform.isLinux) {
+      try {
+        final detected =
+            await _audioMethodChannel.invokeMethod<bool>('hasMicDevice');
+        hasMic.value = detected ?? false;
+        if (!hasMic.value) {
+          micStatusMessage.value = 'No microphone detected on this desktop.';
+        }
+      } catch (_) {
+        hasMic.value = false;
+      }
     }
 
     _isolate = await Isolate.spawn(
@@ -89,16 +103,20 @@ class LumisEngineController {
     );
   }
 
-  /// Requests microphone permission on Android (returns `true` if granted).
+  /// Requests microphone permission (Android) or checks device (Linux).
   Future<bool> requestMicPermission() async {
-    if (!Platform.isAndroid) return false;
+    if (!Platform.isAndroid && !Platform.isLinux) return false;
     try {
       final granted = await _audioMethodChannel.invokeMethod<bool>(
         'requestMicPermission',
       );
       final ok = granted ?? false;
-      micStatusMessage.value =
-          ok ? null : 'Microphone permission denied — tap Start to retry.';
+      if (Platform.isLinux) hasMic.value = ok;
+      micStatusMessage.value = ok
+          ? null
+          : (Platform.isLinux
+              ? 'No microphone detected on this desktop.'
+              : 'Microphone permission denied — tap Start to retry.');
       return ok;
     } catch (_) {
       micStatusMessage.value = 'Microphone unavailable on this device.';
@@ -146,13 +164,13 @@ class LumisEngineController {
   /// Automatically starts or stops the microphone based on whether the active
   /// effect is music-reactive and the stream is running.
   Future<void> _syncMicWithEffect() async {
-    if (!Platform.isAndroid) return;
+    if (!spawnIsolate || (!Platform.isAndroid && !Platform.isLinux)) return;
     if (_running && _effectMode.isAudioReactive) {
       await _startAndroidMic();
-      await _startForegroundService();
+      if (Platform.isAndroid) await _startForegroundService();
     } else {
       await _stopAndroidMic();
-      if (_running) {
+      if (_running && Platform.isAndroid) {
         await _startForegroundService();
       }
     }
@@ -199,7 +217,7 @@ class LumisEngineController {
   Future<void> _stopAndroidMic() async {
     await _micSub?.cancel();
     _micSub = null;
-    if (!Platform.isAndroid) return;
+    if (!spawnIsolate || (!Platform.isAndroid && !Platform.isLinux)) return;
     try {
       await _audioMethodChannel.invokeMethod<bool>('stopMicCapture');
     } catch (_) {
@@ -256,6 +274,7 @@ class LumisEngineController {
     _workerPort = null;
     _initialized = false;
     micStatusMessage.dispose();
+    hasMic.dispose();
     telemetry.dispose();
   }
 }

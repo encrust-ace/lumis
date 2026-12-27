@@ -36,6 +36,12 @@ Future<void> engineWorkerMain(SendPort uiPort) async {
 
   AudioMetrics latestExternalAudio = AudioMetrics.silent();
   int lastExternalAudioUs = 0;
+  // Peak-hold latch so fast drum transients arriving between 30 Hz ticks
+  // are never dropped.
+  double pendingBeat = 0.0;
+  double pendingEnergy = 0.0;
+  final Float32List pendingBands = Float32List(16);
+  bool hasPendingAudio = false;
 
   GainMode gainMode = GainMode.auto;
   double manualGain = 1.0;
@@ -62,11 +68,11 @@ Future<void> engineWorkerMain(SendPort uiPort) async {
   AudioMetrics processGain(AudioMetrics raw) {
     final peak = math.max(raw.energy, raw.beat);
     if (gainMode == GainMode.auto) {
-      // Fast attack, slow decay envelope follower targeting ~0.82 peak headroom.
+      // Fast attack, snappy recovery envelope targeting ~0.82 peak headroom.
       if (peak > agcPeak) {
-        agcPeak = agcPeak + (peak - agcPeak) * 0.35;
+        agcPeak = agcPeak + (peak - agcPeak) * 0.45;
       } else {
-        agcPeak = math.max(0.18, agcPeak * 0.992);
+        agcPeak = math.max(0.18, agcPeak * 0.985);
       }
       appliedGain = (0.82 / agcPeak).clamp(0.4, 3.5);
     } else {
@@ -82,10 +88,11 @@ Future<void> engineWorkerMain(SendPort uiPort) async {
     for (var i = 0; i < raw.bands.length; i++) {
       bands[i] = apply(raw.bands[i]);
     }
+    // Keep beat onset ungated so crisp hits pop immediately.
     return AudioMetrics(
       bands: bands,
       energy: apply(raw.energy),
-      beat: apply(raw.beat),
+      beat: (raw.beat * appliedGain).clamp(0.0, 1.0),
       timestampUs: raw.timestampUs,
     );
   }
@@ -178,7 +185,25 @@ Future<void> engineWorkerMain(SendPort uiPort) async {
         final AudioMetrics audio;
         if (activeEffect.isAudioReactive) {
           final stale = (nowUs - lastExternalAudioUs) > 400000;
-          final rawAudio = stale ? AudioMetrics.silent() : latestExternalAudio;
+          final AudioMetrics rawAudio;
+          if (stale) {
+            rawAudio = AudioMetrics.silent();
+          } else if (hasPendingAudio) {
+            rawAudio = AudioMetrics(
+              bands: Float32List.fromList(pendingBands),
+              energy: pendingEnergy,
+              beat: pendingBeat,
+              timestampUs: nowUs,
+            );
+            pendingBeat = 0.0;
+            pendingEnergy = 0.0;
+            for (var i = 0; i < pendingBands.length; i++) {
+              pendingBands[i] = 0.0;
+            }
+            hasPendingAudio = false;
+          } else {
+            rawAudio = latestExternalAudio;
+          }
           audio = processGain(rawAudio);
         } else {
           audio = AudioMetrics.silent();
@@ -268,13 +293,23 @@ Future<void> engineWorkerMain(SendPort uiPort) async {
 
   await for (final message in commandPort) {
     if (message is ExternalAudioFrameCommand) {
+      final now = stopwatch.elapsedMicroseconds;
       latestExternalAudio = AudioMetrics(
         bands: message.bands,
         energy: message.energy,
         beat: message.beat,
-        timestampUs: stopwatch.elapsedMicroseconds,
+        timestampUs: now,
       );
-      lastExternalAudioUs = stopwatch.elapsedMicroseconds;
+      lastExternalAudioUs = now;
+      if (message.beat > pendingBeat) pendingBeat = message.beat;
+      if (message.energy > pendingEnergy) pendingEnergy = message.energy;
+      final n = math.min(pendingBands.length, message.bands.length);
+      for (var i = 0; i < n; i++) {
+        if (message.bands[i] > pendingBands[i]) {
+          pendingBands[i] = message.bands[i];
+        }
+      }
+      hasPendingAudio = true;
     } else if (message is StartEngineCommand) {
       await ensureSocket();
       startLoop();
