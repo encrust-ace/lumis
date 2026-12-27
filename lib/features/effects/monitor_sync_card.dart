@@ -61,8 +61,6 @@ class _LinuxMonitorSyncCardState extends State<_LinuxMonitorSyncCard> {
     final ms = widget.monitorSync;
     final cfg = ms.config;
     final targets = cfg.targets;
-    final perimeterPreview = ms.previewLeds;
-
     final hasPerimeter = targets.any((t) => t.role == SyncZoneRole.perimeter);
 
     return Card(
@@ -129,11 +127,13 @@ class _LinuxMonitorSyncCardState extends State<_LinuxMonitorSyncCard> {
                 ),
               ),
             ],
-            if (ms.running && perimeterPreview.isNotEmpty) ...[
+            if (targets.isNotEmpty) ...[
               const SizedBox(height: 12),
-              _MonitorPerimeterPreview(
-                rgb: perimeterPreview,
+              _MonitorSetupPreview(
+                targets: targets,
                 layout: cfg.layout,
+                running: ms.running,
+                previewFor: ms.running ? ms.previewFor : (_) => null,
               ),
             ],
             const SizedBox(height: 12),
@@ -955,6 +955,15 @@ class _AndroidRemoteMonitorSyncCardState
             ],
             if (isOnline && !_editing) ...[
               const Divider(height: 18),
+              if (remoteCfg.targets.isNotEmpty) ...[
+                _MonitorSetupPreview(
+                  targets: remoteCfg.targets,
+                  layout: remoteCfg.layout,
+                  running: isOn,
+                  previewFor: (_) => null,
+                ),
+                const SizedBox(height: 12),
+              ],
               Row(
                 children: [
                   Text(
@@ -1060,92 +1069,332 @@ class _AndroidRemoteMonitorSyncCardState
   }
 }
 
-class _MonitorPerimeterPreview extends StatelessWidget {
-  const _MonitorPerimeterPreview({
-    required this.rgb,
+class _MonitorSetupPreview extends StatelessWidget {
+  const _MonitorSetupPreview({
+    required this.targets,
     required this.layout,
+    required this.running,
+    required this.previewFor,
   });
 
-  final Uint8List rgb;
+  final List<SyncZoneTarget> targets;
   final MonitorLayout layout;
+  final bool running;
+  final Uint8List? Function(String deviceId) previewFor;
 
-  Color _px(int index) {
+  Color _px(Uint8List rgb, int index) {
     final o = index * 3;
     if (o + 2 >= rgb.length) return Colors.black;
     return Color.fromARGB(255, rgb[o], rgb[o + 1], rgb[o + 2]);
   }
 
+  Color _avgColor(Uint8List rgb) {
+    final count = rgb.length ~/ 3;
+    if (count <= 0) return Colors.black;
+    var r = 0, g = 0, b = 0;
+    for (var i = 0; i < count; i++) {
+      r += rgb[i * 3];
+      g += rgb[i * 3 + 1];
+      b += rgb[i * 3 + 2];
+    }
+    return Color.fromARGB(255, r ~/ count, g ~/ count, b ~/ count);
+  }
+
+  SyncZoneTarget? _firstEnabled(SyncZoneRole role) {
+    for (final t in targets) {
+      if (t.enabled && t.role == role) return t;
+    }
+    return null;
+  }
+
+  Widget _horizontalStrip(
+    BuildContext context,
+    SyncZoneTarget target,
+    Color idleColor,
+  ) {
+    final rgb = previewFor(target.deviceId);
+    final pixels = rgb == null ? 0 : rgb.length ~/ 3;
+    final sampleCount = pixels > 0 ? pixels.clamp(1, 24) : 6;
+    return Expanded(
+      child: Tooltip(
+        message: target.name,
+        child: Container(
+          height: 8,
+          margin: const EdgeInsets.symmetric(horizontal: 6),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(4),
+            border: Border.all(
+              color: Theme.of(context).colorScheme.outlineVariant,
+              width: 0.6,
+            ),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Row(
+            children: [
+              for (var i = 0; i < sampleCount; i++)
+                Expanded(
+                  child: Container(
+                    color: pixels > 0
+                        ? _px(rgb!, (i * pixels) ~/ sampleCount)
+                        : idleColor,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _verticalStand(
+    BuildContext context,
+    SyncZoneTarget target,
+    Color idleColor,
+    double height,
+  ) {
+    final rgb = previewFor(target.deviceId);
+    final pixels = rgb == null ? 0 : rgb.length ~/ 3;
+    final sampleCount = pixels > 0 ? pixels.clamp(1, 16) : 5;
+    return Tooltip(
+      message: target.name,
+      child: Container(
+        width: 9,
+        height: height,
+        margin: const EdgeInsets.symmetric(horizontal: 6),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(4),
+          border: Border.all(
+            color: Theme.of(context).colorScheme.outlineVariant,
+            width: 0.6,
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          children: [
+            for (var i = sampleCount - 1; i >= 0; i--)
+              Expanded(
+                child: Container(
+                  color: pixels > 0
+                      ? _px(rgb!, (i * pixels) ~/ sampleCount)
+                      : idleColor,
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final perimeter = _firstEnabled(SyncZoneRole.perimeter);
+    final leftStand = _firstEnabled(SyncZoneRole.leftStand);
+    final rightStand = _firstEnabled(SyncZoneRole.rightStand);
+    final leftWing = _firstEnabled(SyncZoneRole.leftWing);
+    final rightWing = _firstEnabled(SyncZoneRole.rightWing);
+    final ambient = _firstEnabled(SyncZoneRole.ambient);
+
+    final idleColor = scheme.primary.withValues(alpha: running ? 0.45 : 0.22);
+    final perimeterRgb =
+        perimeter != null ? previewFor(perimeter.deviceId) : null;
+    final hasPerimPixels =
+        perimeterRgb != null && perimeterRgb.length >= layout.totalLeds * 3;
+    final ambientRgb = ambient != null ? previewFor(ambient.deviceId) : null;
+    final ambientColor = ambientRgb != null && ambientRgb.isNotEmpty
+        ? _avgColor(ambientRgb).withValues(alpha: 0.22)
+        : (ambient != null
+            ? scheme.primary.withValues(alpha: running ? 0.14 : 0.08)
+            : Colors.transparent);
+
     final rStart = 0;
     final tStart = layout.right;
     final lStart = tStart + layout.top;
     final bStart = lStart + layout.left;
 
-    return Container(
-      height: 88,
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surfaceContainerLowest,
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Column(
-        children: [
-          SizedBox(
-            height: 8,
-            child: Row(
-              children: [
-                for (var i = 0; i < layout.top; i++)
-                  Expanded(child: Container(color: _px(tStart + i))),
-              ],
+    final hasWings = leftWing != null || rightWing != null;
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final wide = constraints.maxWidth >= 560;
+        final monitorHeight = wide ? 132.0 : 96.0;
+        final standHeight = monitorHeight * 0.82;
+
+        Widget monitorBox = Container(
+          height: monitorHeight,
+          decoration: BoxDecoration(
+            color: scheme.surfaceContainerHigh,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: perimeter != null ? scheme.primary : scheme.outlineVariant,
+              width: perimeter != null ? 1.5 : 1,
             ),
           ),
-          Expanded(
-            child: Row(
-              children: [
-                SizedBox(
-                  width: 8,
-                  child: Column(
-                    children: [
-                      for (var i = 0; i < layout.left; i++)
-                        Expanded(child: Container(color: _px(lStart + i))),
-                    ],
-                  ),
-                ),
-                Expanded(
-                  child: Center(
-                    child: Text(
-                      'MONITOR',
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                        fontSize: 10,
-                        letterSpacing: 2,
+          clipBehavior: Clip.antiAlias,
+          child: perimeter != null
+              ? Column(
+                  children: [
+                    SizedBox(
+                      height: 8,
+                      child: hasPerimPixels
+                          ? Row(
+                              children: [
+                                for (var i = 0; i < layout.top; i++)
+                                  Expanded(
+                                    child: Container(
+                                      color: _px(perimeterRgb, tStart + i),
+                                    ),
+                                  ),
+                              ],
+                            )
+                          : Container(color: idleColor),
+                    ),
+                    Expanded(
+                      child: Row(
+                        children: [
+                          SizedBox(
+                            width: 8,
+                            child: hasPerimPixels
+                                ? Column(
+                                    children: [
+                                      for (var i = 0; i < layout.left; i++)
+                                        Expanded(
+                                          child: Container(
+                                            color:
+                                                _px(perimeterRgb, lStart + i),
+                                          ),
+                                        ),
+                                    ],
+                                  )
+                                : Container(color: idleColor),
+                          ),
+                          Expanded(
+                            child: Center(
+                              child: Text(
+                                'MONITOR',
+                                style: TextStyle(
+                                  color: scheme.onSurfaceVariant,
+                                  fontSize: 10,
+                                  letterSpacing: 2,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ),
+                          SizedBox(
+                            width: 8,
+                            child: hasPerimPixels
+                                ? Column(
+                                    children: [
+                                      for (var i = layout.right - 1;
+                                          i >= 0;
+                                          i--)
+                                        Expanded(
+                                          child: Container(
+                                            color:
+                                                _px(perimeterRgb, rStart + i),
+                                          ),
+                                        ),
+                                    ],
+                                  )
+                                : Container(color: idleColor),
+                          ),
+                        ],
                       ),
+                    ),
+                    SizedBox(
+                      height: 8,
+                      child: hasPerimPixels
+                          ? Row(
+                              children: [
+                                for (var i = 0; i < layout.bottom; i++)
+                                  Expanded(
+                                    child: Container(
+                                      color: _px(perimeterRgb, bStart + i),
+                                    ),
+                                  ),
+                              ],
+                            )
+                          : Container(color: idleColor),
+                    ),
+                  ],
+                )
+              : Center(
+                  child: Text(
+                    'MONITOR',
+                    style: TextStyle(
+                      color: scheme.onSurfaceVariant,
+                      fontSize: 10,
+                      letterSpacing: 2,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                 ),
-                SizedBox(
-                  width: 8,
-                  child: Column(
-                    children: [
-                      for (var i = layout.right - 1; i >= 0; i--)
-                        Expanded(child: Container(color: _px(rStart + i))),
-                    ],
+        );
+
+        if (perimeter != null) {
+          monitorBox = Tooltip(message: perimeter.name, child: monitorBox);
+        }
+
+        final monitorSlot = hasWings
+            ? Expanded(flex: 3, child: monitorBox)
+            : Expanded(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 420),
+                  child: monitorBox,
+                ),
+              );
+
+        return Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
+          decoration: BoxDecoration(
+            color: scheme.surfaceContainerLowest,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: ambient != null
+                  ? scheme.primary.withValues(alpha: 0.35)
+                  : scheme.outlineVariant.withValues(alpha: 0.5),
+            ),
+            gradient: ambient != null
+                ? RadialGradient(
+                    radius: 1.1,
+                    colors: [ambientColor, scheme.surfaceContainerLowest],
+                  )
+                : null,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  if (leftWing != null)
+                    _horizontalStrip(context, leftWing, idleColor),
+                  if (leftStand != null)
+                    _verticalStand(context, leftStand, idleColor, standHeight),
+                  monitorSlot,
+                  if (rightStand != null)
+                    _verticalStand(
+                        context, rightStand, idleColor, standHeight),
+                  if (rightWing != null)
+                    _horizontalStrip(context, rightWing, idleColor),
+                ],
+              ),
+              if (ambient != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  'AMBIENT · ${ambient.name.toUpperCase()}',
+                  style: TextStyle(
+                    color: scheme.onSurfaceVariant,
+                    fontSize: 9,
+                    letterSpacing: 1.2,
                   ),
                 ),
               ],
-            ),
+            ],
           ),
-          SizedBox(
-            height: 8,
-            child: Row(
-              children: [
-                for (var i = 0; i < layout.bottom; i++)
-                  Expanded(child: Container(color: _px(bStart + i))),
-              ],
-            ),
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 }
