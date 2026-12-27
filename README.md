@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/encrust-ace/lumis/releases"><img src="https://img.shields.io/badge/version-1.0.0-blue?style=flat-square" alt="Version 1.0.0" /></a>
+  <a href="https://github.com/encrust-ace/lumis/releases"><img src="https://img.shields.io/badge/version-1.0.2-blue?style=flat-square" alt="Version 1.0.2" /></a>
   <img src="https://img.shields.io/badge/platform-Linux%20%7C%20Android-informational?style=flat-square" alt="Platform: Linux | Android" />
   <img src="https://img.shields.io/badge/built%20with-Flutter-02569B?style=flat-square&logo=flutter&logoColor=white" alt="Built with Flutter" />
   <a href="https://play.google.com/store/apps/details?id=uk.encrustace.lumis"><img src="https://img.shields.io/badge/Google%20Play-Lumis-34A853?style=flat-square&logo=googleplay&logoColor=white" alt="Get it on Google Play" /></a>
@@ -57,13 +57,16 @@ Lumis gives you direct LAN control over **WLED**, **WiZ**, and **ESPHome** light
 - **ESPHome** — Optional local HTTP `web_server` fallback (requires `web_server:` enabled in ESPHome YAML).
 - **LAN Discovery** — WiZ UDP broadcast scanning and bounded-concurrency HTTP probing for WLED (`/json/info`) and ESPHome (`web_server:` on port `80`), deduplicated by IP and MAC.
 
-### Rooms & Local-First Backup
-- Create, rename, and delete rooms; add, edit, remove, and drag-and-drop lights between rooms.
+### Lights & Local-First Backup
+- Clean **Lights** tab with room chips, compact room power/menu bar, live device names across Monitor Sync, and `⋮ → Move to room…`.
+- Create, rename, and delete rooms; add, edit, and remove lights.
+- Live status probed on launch, resume, tab switch, and pull-to-refresh (zero background polling timers).
 - Atomic local JSON persistence (`filesDir` on Android, `$XDG_DATA_HOME/lumis/` on Linux).
 - Full **JSON Export / Import** (`Merge` or `Replace all`) covering rooms, devices, scenes, effect tuning, and Monitor Sync configs — with strict atomic validation before committing.
 
-### Audio-Reactive Effects (Isolated DSP Engine)
-- All frame pacing, effect math, smoothing, and UDP packetization run in a dedicated Dart `Isolate` (never on the UI thread).
+### Audio & Video Effects (Persisted Split Tabs + Isolated Engines)
+- **Effects** is split into persisted **Audio** and **Video** tabs (remembers your last tab) with automatic **Video Sync priority** so Audio pauses cleanly on any strip actively driven by Video Sync.
+- All audio frame pacing, effect math, smoothing, and UDP packetization run in a dedicated Dart `Isolate` (never on the UI thread).
 - **Music-Reactive:** `Scroll`, `Energy`, `Wavelength`, `Power`, `Bars`, `Beat Pulse` — with **Auto Boost (AGC)**, **Manual Boost**, **Noise Gate**, asymmetric attack/release filters, and separable Gaussian blur.
 - **Plain / Ambient:** `Gradient Fade`, `Single Color`, `Off` (microphone stays off).
 - Precomputed 256-entry gradient LUTs: `Blade`, `Rainbow`, `Fire / Rust`, `Dancefloor`, `Plasma`, `Sunset`, `Ocean`, `Jungle`, `Viridis`.
@@ -71,13 +74,21 @@ Lumis gives you direct LAN control over **WLED**, **WiZ**, and **ESPHome** light
 
 ### Native Wayland Monitor Backlight Sync (Linux)
 - Built in C++ with `org.freedesktop.portal.ScreenCast`, PipeWire, and GStreamer — no Python runtime required.
+- Rate-limits frames *before* scaling/converting with a leaky queue + frame-drop gate and a dedicated processing/UDP isolate (`lumis-monitor-sync`).
 - Persists `restore_token` to skip repeated screen-share prompts, and cleanly calls `Session.Close()` on stop.
-- **Multi-Zone Sync:** Monitor perimeter (`Right / Top / Left / Bottom`), vertical stand lights, distant horizontal desk/wall strips (with dynamic burst shockwaves), and room ambient wash.
-- Saturation-weighted color extraction, auto black-bar cropping, and hard scene-cut snapping.
-- **Phone Remote Toggle:** Lightweight local HTTP API (`:41880`) lets Lumis on Android toggle desktop Monitor Sync over the same LAN.
+- **Multi-Zone Sync & Dynamic Preview:** Monitor perimeter (`Right / Top / Left / Bottom`, default `100%` bottom coverage), vertical stand lights, distant horizontal desk/wall strips (with dynamic burst shockwaves), and room ambient wash — rendered live in a responsive setup preview.
+- **Ambilight-Style Controls:** One-tap **Subtle / Moderate / High / Intense** intensity presets, **30 FPS** default/max cap, **time-based (`dt`) smoothing**, **anti-flicker deadband hysteresis**, **256-entry Gamma LUT**, **black-bar consistency lock**, and **Reset defaults**.
+- **Full Phone Remote Control (`:41880`):** Android can start/stop Monitor Sync and configure *all* desktop settings remotely with instant two-way **SSE live sync** (`GET /api/monitor-sync/events`).
+
+### Desktop Remote Tab (`:41881` — Multi-Phone, PIN-Paired)
+- **6-Digit PIN Pairing:** Hidden by default; tap **`+ Pair`** on desktop to pair one or more phones, each with its own unique bearer token. Unpairing one phone never disconnects others.
+- **Two-Way Clipboard Sharing:** One-tap **Send to PC** / **Get from PC** (zero background polling).
+- **Two-Way File Explorer:** Browse folders, create folders, delete files/empty folders, download to phone `Downloads`, and upload any file from phone — strictly scoped to your chosen **Shared Folder** (`Choose folder…` native dialog) with path-traversal protection and streaming disk I/O.
+- **Trackpad & Live Virtual Keyboard:** Smooth touch trackpad (drag to move, tap = left click, hold = right click, vertical scroll strip) plus a live keystroke-by-keystroke keyboard (no Send box) powered natively on Wayland via `org.freedesktop.portal.RemoteDesktop`.
 
 ### Native OS Integration
 - Follows system light/dark mode and accent colors live (**XDG Desktop Portal** on GNOME/KDE/Wayland, **Material You** on Android 12+).
+- Optional **GNOME Quick Settings extension** (`gnome-extension/lumis@encrustace.uk`) for native *Dark Style*-style toggle & intensity menu (GNOME 45–51).
 - Restrained Pixel-style haptic feedback on Android.
 - Adaptive + monochrome themed launcher icons for Android (Pixel Launcher, Samsung One UI, etc.).
 
@@ -151,11 +162,13 @@ lib/
 │   └── models/          # Color, device, room, and scene models
 ├── data/registry/       # Atomic JSON store & canonical SQLite schema (schema.sql)
 └── features/
-    ├── rooms/           # Room tabs, drag-to-move, CRUD dialogs, device effects
-    ├── effects/         # Effects UI, strip preview, Monitor Sync & remote toggle
+    ├── lights/          # Lights tab, room chips, CRUD dialogs, device effects
+    ├── effects/         # Audio/Video tabs, strip preview, Monitor Sync & remote config
+    ├── remote/          # PIN pairing, clipboard, file explorer, trackpad & live keyboard
     └── diagnostics/     # System hub: quick actions, telemetry, JSON backup/restore
-linux/runner/            # C++ Wayland ScreenCast Portal, GStreamer & XDG theme portal
-android/app/src/main/    # Kotlin AudioRecord FFT, foreground service, Material You & icons
+linux/runner/            # C++ ScreenCast Portal, RemoteDesktop input & XDG theme portal
+gnome-extension/         # Optional GNOME Shell 45–51 Quick Settings extension
+android/app/src/main/    # Kotlin AudioRecord FFT, file picker, foreground service & icons
 flatpak/                 # Flatpak/Flathub manifest and build script
 native/                  # Optional Rust DSP crate stub (liblumis_dsp)
 test/                    # Unit and widget tests
@@ -165,7 +178,8 @@ test/                    # Unit and widget tests
 
 Lumis is **offline-first** and has no analytics, telemetry, or cloud backend:
 - **Microphone (`RECORD_AUDIO`):** Only activated when a music-reactive effect is running on Android. Audio is processed in memory via FFT and never recorded, saved, or uploaded.
-- **Local Network:** Used exclusively to communicate directly with lights and your desktop Lumis instance on your LAN.
+- **Local Network:** Used exclusively to communicate directly with lights and your paired desktop Lumis instance on your LAN.
+- **Clipboard, Files & Remote Input (`Remote` tab):** Protected by 6-digit PIN pairing and per-device tokens. Clipboard and file transfers happen strictly on demand inside your chosen desktop shared folder; remote cursor/keyboard input uses Wayland's `RemoteDesktop` portal with explicit user permission.
 
 ## Contributing
 

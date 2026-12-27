@@ -25,7 +25,7 @@
 
     <article>
       <h1>Privacy Policy</h1>
-      <p class="meta">App: <strong>Lumis</strong> (<code>uk.encrustace.lumis</code>) · Effective date: December 23, 2026</p>
+      <p class="meta">App: <strong>Lumis</strong> (<code>uk.encrustace.lumis</code>) · Effective date: December 27, 2026</p>
 
       <p>
         Lumis is an open-source, offline-first lighting controller designed to run entirely on your
@@ -76,25 +76,37 @@
         saved, recorded, or uploaded.
       </p>
 
-      <h2>6. Local Storage &amp; Backups</h2>
+      <h2>6. Desktop Remote Features (Clipboard, Files, Trackpad &amp; Keyboard)</h2>
       <p>
-        Your rooms, devices, scenes, effect settings, and Monitor Sync preferences are stored solely
-        on your device. If you choose to export a JSON backup, sharing or storing that file is
-        completely under your control.
+        The optional <strong>Remote</strong> tab operates strictly over your local Wi-Fi/LAN and
+        requires explicit <strong>6-digit PIN pairing</strong> on your Linux desktop. Each paired
+        phone receives its own revocable bearer token.
+      </p>
+      <ul>
+        <li><strong>Clipboard sharing:</strong> only runs when you tap <em>Send to PC</em> or <em>Get from PC</em>. Nothing is polled in the background or stored remotely.</li>
+        <li><strong>File transfers:</strong> strictly scoped to the single <em>Shared Folder</em> you select on desktop, with path-traversal protection and direct streaming between your phone and PC.</li>
+        <li><strong>Trackpad &amp; live keyboard:</strong> uses your Linux desktop's <code>org.freedesktop.portal.RemoteDesktop</code> API with explicit OS permission. Keystrokes and pointer events are forwarded directly to your desktop session and are never logged or saved.</li>
+      </ul>
+
+      <h2>7. Local Storage &amp; Backups</h2>
+      <p>
+        Your rooms, devices, scenes, effect settings, paired device tokens, and Monitor Sync
+        preferences are stored solely on your device. If you choose to export a JSON backup, sharing
+        or storing that file is completely under your control.
       </p>
 
-      <h2>7. Children's Privacy</h2>
+      <h2>8. Children's Privacy</h2>
       <p>
         Lumis does not target children under 13 and collects no personal information from any user.
       </p>
 
-      <h2>8. Changes to This Policy</h2>
+      <h2>9. Changes to This Policy</h2>
       <p>
         Updates to this privacy policy will be published on this page and in the project's
         <a href="https://github.com/encrust-ace/lumis">GitHub repository</a>.
       </p>
 
-      <h2>9. Contact</h2>
+      <h2>10. Contact</h2>
       <p>
         If you have questions about this policy, please open an issue at
         <a href="https://github.com/encrust-ace/lumis/issues">github.com/encrust-ace/lumis/issues</a>.

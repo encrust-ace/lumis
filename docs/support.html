@@ -38,20 +38,49 @@
       <p>
         Make sure your phone or PC is connected to the same local Wi-Fi subnet as your lights (not a
         guest network or VPN). You can always add a device manually by its local IP address in
-        <strong>Rooms → +</strong>.
+        <strong>Lights → +</strong>.
       </p>
 
       <h3>WLED effects stay frozen after stopping Monitor Sync</h3>
       <p>
         Make sure <strong>Release WLED live mode on stop</strong> is enabled inside Monitor Sync's
         <strong>Sync tuning</strong> panel. You can also tap <strong>Refresh UDP</strong> or toggle
-        the light in <strong>Rooms</strong>.
+        the light in <strong>Lights</strong>.
+      </p>
+
+      <h3>Why does GNOME show an orange cast icon when using the virtual trackpad?</h3>
+      <p>
+        GNOME Wayland shows that indicator whenever any app holds a
+        <code>RemoteDesktop</code> portal session for mouse/keyboard input (the same icon appears in
+        GSConnect/KDE Connect). Lumis does <strong>not</strong> record or cast your screen during
+        trackpad or keyboard use.
+      </p>
+
+      <h3>How do I pair multiple phones with my Linux desktop?</h3>
+      <p>
+        Open <strong>Remote</strong> on your desktop and tap <strong>+ Pair</strong> to display a
+        one-time 6-digit PIN. Enter it on each phone in <strong>Remote</strong>. Each phone gets its
+        own token, and the PIN disappears automatically as soon as pairing finishes.
+      </p>
+
+      <h3>Video flickers while Monitor Sync is running</h3>
+      <p>
+        If your monitor has <strong>VRR / Adaptive Sync</strong> enabled at high refresh rates
+        (e.g., 144–200 Hz) on Wayland, try turning VRR off in Display Settings and monitor OSD. Lumis
+        already caps Monitor Sync at 30 FPS with anti-flicker smoothing enabled by default.
       </p>
 
       <h3>Streaming stops when my Android screen locks</h3>
       <p>
         Check that notification permission is allowed (so the ongoing foreground service can run) and
         set Lumis's battery usage to <strong>Unrestricted</strong> in your Android app settings.
+      </p>
+
+      <h3>How do I install or uninstall the GNOME Quick Settings extension?</h3>
+      <p>
+        From the repo, run <code>./gnome-extension/install.sh</code>, log out and back in, then run
+        <code>gnome-extensions enable lumis@encrustace.uk</code>. To remove it:
+        <code>gnome-extensions disable lumis@encrustace.uk &amp;&amp; rm -rf ~/.local/share/gnome-shell/extensions/lumis@encrustace.uk</code>.
       </p>
 
       <h3>How do I back up or transfer my setup to another device?</h3>

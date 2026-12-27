@@ -1,0 +1,16 @@
+{
+  "uuid": "lumis@encrustace.uk",
+  "name": "Lumis Quick Settings",
+  "description": "Native GNOME Quick Settings toggle and expandable menu for Lumis Monitor Sync.",
+  "url": "https://github.com/encrust-ace/lumis",
+  "shell-version": [
+    "45",
+    "46",
+    "47",
+    "48",
+    "49",
+    "50",
+    "51"
+  ],
+  "version": 1
+}
