@@ -7,6 +7,8 @@ import '../features/effects/monitor_sync_controller.dart';
 import '../features/lights/device_dialogs.dart';
 import '../features/lights/lights_controller.dart';
 import '../features/lights/lights_screen.dart';
+import '../features/remote/remote_controller.dart';
+import '../features/remote/remote_screen.dart';
 import 'system_theme.dart';
 import 'theme.dart';
 
@@ -15,11 +17,13 @@ class LumisApp extends StatelessWidget {
     super.key,
     required this.controller,
     this.monitorSync,
+    this.remote,
     this.systemTheme,
   });
 
   final RoomController controller;
   final MonitorSyncController? monitorSync;
+  final RemoteController? remote;
   final SystemThemeController? systemTheme;
 
   @override
@@ -32,7 +36,11 @@ class LumisApp extends StatelessWidget {
         theme: LumisTheme.light(),
         darkTheme: LumisTheme.dark(),
         themeMode: ThemeMode.system,
-        home: _LumisShell(controller: controller, monitorSync: monitorSync),
+        home: _LumisShell(
+          controller: controller,
+          monitorSync: monitorSync,
+          remote: remote,
+        ),
       );
     }
 
@@ -44,17 +52,26 @@ class LumisApp extends StatelessWidget {
         theme: LumisTheme.light(seed: themeCtrl.accent),
         darkTheme: LumisTheme.dark(seed: themeCtrl.accent),
         themeMode: themeCtrl.themeMode,
-        home: _LumisShell(controller: controller, monitorSync: monitorSync),
+        home: _LumisShell(
+          controller: controller,
+          monitorSync: monitorSync,
+          remote: remote,
+        ),
       ),
     );
   }
 }
 
 class _LumisShell extends StatefulWidget {
-  const _LumisShell({required this.controller, this.monitorSync});
+  const _LumisShell({
+    required this.controller,
+    this.monitorSync,
+    this.remote,
+  });
 
   final RoomController controller;
   final MonitorSyncController? monitorSync;
+  final RemoteController? remote;
 
   @override
   State<_LumisShell> createState() => _LumisShellState();
@@ -114,17 +131,23 @@ class _LumisShellState extends State<_LumisShell> with WidgetsBindingObserver {
       listenable: widget.controller,
       builder: (context, _) {
         final wide = MediaQuery.sizeOf(context).width >= 760;
+        final hasRemote = widget.remote != null;
         final body = switch (_index) {
           0 => LightsScreen(controller: widget.controller),
           1 => EffectsScreen(
             controller: widget.controller,
             monitorSync: widget.monitorSync,
           ),
+          2 when hasRemote => RemoteScreen(
+            remote: widget.remote!,
+            defaultHost: widget.monitorSync?.config.remoteHost ?? '',
+          ),
           _ => DiagnosticsScreen(
             controller: widget.controller,
             monitorSync: widget.monitorSync,
           ),
         };
+        final systemIndex = hasRemote ? 3 : 2;
 
         return Scaffold(
           appBar: AppBar(
@@ -186,25 +209,31 @@ class _LumisShellState extends State<_LumisShell> with WidgetsBindingObserver {
                           onDestinationSelected: (i) {
                             if (i != _index) {
                               LumisHaptics.tick();
-                              if (i == 0 || i == 2) {
+                              if (i == 0 || i == systemIndex) {
                                 widget.controller.probeAllDevices();
                               }
                             }
                             setState(() => _index = i);
                           },
                           labelType: NavigationRailLabelType.all,
-                          destinations: const [
-                            NavigationRailDestination(
+                          destinations: [
+                            const NavigationRailDestination(
                               icon: Icon(Icons.lightbulb_outline),
                               selectedIcon: Icon(Icons.lightbulb),
                               label: Text('Lights'),
                             ),
-                            NavigationRailDestination(
+                            const NavigationRailDestination(
                               icon: Icon(Icons.graphic_eq_outlined),
                               selectedIcon: Icon(Icons.graphic_eq),
                               label: Text('Effects'),
                             ),
-                            NavigationRailDestination(
+                            if (hasRemote)
+                              const NavigationRailDestination(
+                                icon: Icon(Icons.phonelink_outlined),
+                                selectedIcon: Icon(Icons.phonelink),
+                                label: Text('Remote'),
+                              ),
+                            const NavigationRailDestination(
                               icon: Icon(Icons.tune_outlined),
                               selectedIcon: Icon(Icons.tune),
                               label: Text('System'),
@@ -224,24 +253,30 @@ class _LumisShellState extends State<_LumisShell> with WidgetsBindingObserver {
                   onDestinationSelected: (i) {
                     if (i != _index) {
                       LumisHaptics.tick();
-                      if (i == 0 || i == 2) {
+                      if (i == 0 || i == systemIndex) {
                         widget.controller.probeAllDevices();
                       }
                     }
                     setState(() => _index = i);
                   },
-                  destinations: const [
-                    NavigationDestination(
+                  destinations: [
+                    const NavigationDestination(
                       icon: Icon(Icons.lightbulb_outline),
                       selectedIcon: Icon(Icons.lightbulb),
                       label: 'Lights',
                     ),
-                    NavigationDestination(
+                    const NavigationDestination(
                       icon: Icon(Icons.graphic_eq_outlined),
                       selectedIcon: Icon(Icons.graphic_eq),
                       label: 'Effects',
                     ),
-                    NavigationDestination(
+                    if (hasRemote)
+                      const NavigationDestination(
+                        icon: Icon(Icons.phonelink_outlined),
+                        selectedIcon: Icon(Icons.phonelink),
+                        label: 'Remote',
+                      ),
+                    const NavigationDestination(
                       icon: Icon(Icons.tune_outlined),
                       selectedIcon: Icon(Icons.tune),
                       label: 'System',

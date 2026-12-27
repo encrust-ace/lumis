@@ -3,6 +3,7 @@
 #include <flutter_linux/flutter_linux.h>
 
 #include "flutter/generated_plugin_registrant.h"
+#include "remote_input.h"
 #include "screen_capture.h"
 #include "system_theme.h"
 
@@ -16,6 +17,38 @@ G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
 // Called when first Flutter frame received.
 static void first_frame_cb(MyApplication* self, FlView* view) {
   gtk_widget_show(gtk_widget_get_toplevel(GTK_WIDGET(view)));
+}
+
+static void on_storage_method_call(FlMethodChannel* /*channel*/,
+                                   FlMethodCall* method_call,
+                                   gpointer user_data) {
+  const gchar* method = fl_method_call_get_name(method_call);
+  g_autoptr(FlMethodResponse) response = nullptr;
+
+  if (g_strcmp0(method, "pickFolder") == 0) {
+    GtkWindow* parent = GTK_WINDOW(user_data);
+    GtkFileChooserNative* chooser = gtk_file_chooser_native_new(
+        "Choose Shared Folder", parent, GTK_FILE_CHOOSER_ACTION_SELECT_FOLDER,
+        "Select", "Cancel");
+    const gint res = gtk_native_dialog_run(GTK_NATIVE_DIALOG(chooser));
+    if (res == GTK_RESPONSE_ACCEPT) {
+      g_autofree gchar* path =
+          gtk_file_chooser_get_filename(GTK_FILE_CHOOSER(chooser));
+      if (path != nullptr) {
+        response = FL_METHOD_RESPONSE(
+            fl_method_success_response_new(fl_value_new_string(path)));
+      } else {
+        response = FL_METHOD_RESPONSE(fl_method_success_response_new(nullptr));
+      }
+    } else {
+      response = FL_METHOD_RESPONSE(fl_method_success_response_new(nullptr));
+    }
+    g_object_unref(chooser);
+  } else {
+    response = FL_METHOD_RESPONSE(fl_method_not_implemented_response_new());
+  }
+
+  fl_method_call_respond(method_call, response, nullptr);
 }
 
 // Implements GApplication::activate.
@@ -70,8 +103,18 @@ static void my_application_activate(GApplication* application) {
   gtk_widget_realize(GTK_WIDGET(view));
 
   fl_register_plugins(FL_PLUGIN_REGISTRY(view));
+  remote_input_register(view);
   screen_capture_register(view);
   system_theme_register(view);
+
+  g_autoptr(FlStandardMethodCodec) storage_codec =
+      fl_standard_method_codec_new();
+  FlEngine* engine = fl_view_get_engine(view);
+  FlMethodChannel* storage_channel = fl_method_channel_new(
+      fl_engine_get_binary_messenger(engine), "uk.encrustace.lumis/storage",
+      FL_METHOD_CODEC(storage_codec));
+  fl_method_channel_set_method_call_handler(
+      storage_channel, on_storage_method_call, window, nullptr);
 
   gtk_widget_grab_focus(GTK_WIDGET(view));
 }
@@ -108,6 +151,7 @@ static void my_application_startup(GApplication* application) {
 
 // Implements GApplication::shutdown.
 static void my_application_shutdown(GApplication* application) {
+  remote_input_shutdown();
   screen_capture_shutdown();
   system_theme_shutdown();
   G_APPLICATION_CLASS(my_application_parent_class)->shutdown(application);

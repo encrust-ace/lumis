@@ -11,9 +11,14 @@ import android.content.res.Configuration
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import android.net.Uri
 import android.os.Build
+import android.os.Environment
 import android.os.Handler
 import android.os.Looper
+import android.provider.OpenableColumns
+import java.io.File
+import java.io.FileOutputStream
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import io.flutter.embedding.android.FlutterActivity
@@ -32,8 +37,10 @@ class MainActivity : FlutterActivity() {
     private val audioMethodChannel = "uk.encrustace.lumis/audio"
     private val audioEventChannel = "uk.encrustace.lumis/audio_stream"
     private val reqRecordAudio = 4102
+    private val reqPickFile = 4103
 
     private var pendingPermissionResult: MethodChannel.Result? = null
+    private var pendingPickFileResult: MethodChannel.Result? = null
     private var notificationPromptShown = false
     private var eventSink: EventChannel.EventSink? = null
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -67,10 +74,28 @@ class MainActivity : FlutterActivity() {
         )
 
         MethodChannel(messenger, storageChannel).setMethodCallHandler { call, result ->
-            if (call.method == "getFilesDir") {
-                result.success(filesDir.absolutePath)
-            } else {
-                result.notImplemented()
+            when (call.method) {
+                "getFilesDir" -> result.success(filesDir.absolutePath)
+                "getDownloadsDir" -> {
+                    val dir = Environment.getExternalStoragePublicDirectory(
+                        Environment.DIRECTORY_DOWNLOADS,
+                    )
+                    result.success(dir?.absolutePath ?: filesDir.absolutePath)
+                }
+                "pickFile" -> {
+                    if (pendingPickFileResult != null) {
+                        result.success(null)
+                    } else {
+                        pendingPickFileResult = result
+                        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                            addCategory(Intent.CATEGORY_OPENABLE)
+                            type = "*/*"
+                        }
+                        @Suppress("DEPRECATION")
+                        startActivityForResult(intent, reqPickFile)
+                    }
+                }
+                else -> result.notImplemented()
             }
         }
 
@@ -317,6 +342,51 @@ class MainActivity : FlutterActivity() {
                 capturing = false
             }
         }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == reqPickFile) {
+            val res = pendingPickFileResult
+            pendingPickFileResult = null
+            if (resultCode != RESULT_OK || data?.data == null) {
+                res?.success(null)
+                return
+            }
+            val uri = data.data!!
+            thread {
+                try {
+                    val name = queryDisplayName(uri) ?: "upload.bin"
+                    val cacheDir = File(cacheDir, "lumis_upload")
+                    cacheDir.mkdirs()
+                    val dest = File(cacheDir, name)
+                    contentResolver.openInputStream(uri)?.use { input ->
+                        FileOutputStream(dest).use { output ->
+                            input.copyTo(output)
+                        }
+                    }
+                    mainHandler.post {
+                        res?.success(mapOf("path" to dest.absolutePath, "name" to name))
+                    }
+                } catch (_: Exception) {
+                    mainHandler.post { res?.success(null) }
+                }
+            }
+        }
+    }
+
+    private fun queryDisplayName(uri: Uri): String? {
+        var name: String? = null
+        contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+            ?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (idx >= 0) name = cursor.getString(idx)
+                }
+            }
+        return name
     }
 
     private fun stopMicCapture() {

@@ -9,6 +9,7 @@ import 'core/engine/lumis_engine.dart';
 import 'data/registry/device_registry.dart';
 import 'features/effects/monitor_sync_controller.dart';
 import 'features/lights/lights_controller.dart';
+import 'features/remote/remote_controller.dart';
 
 const _storageChannel = MethodChannel('uk.encrustace.lumis/storage');
 
@@ -40,6 +41,7 @@ Future<void> main() async {
 
   final registryFile = await _resolveRegistryFile();
   final monitorSyncFile = File('${registryFile.parent.path}/monitor_sync.json');
+  final remoteFile = File('${registryFile.parent.path}/remote_pc.json');
 
   final systemTheme = SystemThemeController();
   final controller = RoomController(
@@ -48,15 +50,18 @@ Future<void> main() async {
     useMockDrivers: false,
   );
   final monitorSync = MonitorSyncController(configFile: monitorSyncFile);
+  final remote = RemoteController(configFile: remoteFile);
 
   await systemTheme.init();
   await controller.init();
   await monitorSync.init();
+  await remote.init();
 
   runApp(
     LumisApp(
       controller: controller,
       monitorSync: monitorSync,
+      remote: remote,
       systemTheme: systemTheme,
     ),
   );
