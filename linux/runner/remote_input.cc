@@ -487,6 +487,12 @@ void on_method_call(FlMethodChannel* /*channel*/,
   if (std::strcmp(method, "hasMedia") == 0) {
     response = FL_METHOD_RESPONSE(fl_method_success_response_new(
         fl_value_new_bool(has_active_media_session() ? TRUE : FALSE)));
+  } else if (std::strcmp(method, "hasInputAccess") == 0) {
+    const bool granted =
+        (g_input != nullptr && g_input->session_ready.load()) ||
+        !load_restore_token().empty();
+    response = FL_METHOD_RESPONSE(
+        fl_method_success_response_new(fl_value_new_bool(granted ? TRUE : FALSE)));
   } else if (std::strcmp(method, "startSession") == 0) {
     ensure_session_async();
     response = FL_METHOD_RESPONSE(

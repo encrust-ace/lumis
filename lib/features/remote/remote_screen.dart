@@ -1210,14 +1210,16 @@ class _TrackpadPanelState extends State<_TrackpadPanel> {
                 ),
               ),
             ],
-            const SizedBox(height: 6),
-            Text(
-              'First use prompts once on Linux to allow remote cursor & keyboard.',
-              style: TextStyle(
-                fontSize: 11,
-                color: scheme.onSurfaceVariant,
+            if (!widget.remote.hasInputAccess) ...[
+              const SizedBox(height: 6),
+              Text(
+                'First use prompts once on Linux to allow remote cursor & keyboard.',
+                style: TextStyle(
+                  fontSize: 11,
+                  color: scheme.onSurfaceVariant,
+                ),
               ),
-            ),
+            ],
           ],
         ),
       ),

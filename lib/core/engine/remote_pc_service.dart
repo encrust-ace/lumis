@@ -71,22 +71,26 @@ class RemotePcInfo {
     required this.hostname,
     required this.sharedRootName,
     this.hasMedia = true,
+    this.hasInputAccess = false,
   });
 
   final String hostname;
   final String sharedRootName;
   final bool hasMedia;
+  final bool hasInputAccess;
 
   Map<String, dynamic> toJson() => {
         'hostname': hostname,
         'sharedRootName': sharedRootName,
         'hasMedia': hasMedia,
+        'hasInputAccess': hasInputAccess,
       };
 
   factory RemotePcInfo.fromJson(Map<String, dynamic> json) => RemotePcInfo(
         hostname: json['hostname'] as String? ?? 'desktop',
         sharedRootName: json['sharedRootName'] as String? ?? 'Shared',
         hasMedia: json['hasMedia'] as bool? ?? true,
+        hasInputAccess: json['hasInputAccess'] as bool? ?? false,
       );
 }
 
@@ -181,6 +185,7 @@ class RemotePcServer {
     this.onDeviceUnpaired,
     this.onInputEvent,
     this.hasMediaProvider,
+    this.hasInputAccessProvider,
     this.port = defaultPort,
   });
 
@@ -196,6 +201,7 @@ class RemotePcServer {
   final Future<void> Function(String token)? onDeviceUnpaired;
   final Future<void> Function(Map<String, dynamic> event)? onInputEvent;
   final Future<bool> Function()? hasMediaProvider;
+  final Future<bool> Function()? hasInputAccessProvider;
   final int port;
 
   HttpServer? _server;
@@ -238,6 +244,9 @@ class RemotePcServer {
         if (req.method == 'GET' && path == '/api/remote/info') {
           final hasMedia =
               hasMediaProvider != null ? await hasMediaProvider!() : true;
+          final hasInputAccess = hasInputAccessProvider != null
+              ? await hasInputAccessProvider!()
+              : false;
           res.headers.contentType = ContentType.json;
           res.statusCode = HttpStatus.ok;
           res.write(
@@ -246,6 +255,7 @@ class RemotePcServer {
                 hostname: Platform.localHostname,
                 sharedRootName: _folderDisplayName(sharedRootProvider()),
                 hasMedia: hasMedia,
+                hasInputAccess: hasInputAccess,
               ).toJson(),
             ),
           );

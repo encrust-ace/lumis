@@ -102,6 +102,7 @@ class RemoteController extends ChangeNotifier {
   bool _busy = false;
   bool _online = false;
   bool _hasMedia = false;
+  bool _hasInputAccess = false;
   String? _statusMessage;
   String? _errorMessage;
 
@@ -120,6 +121,7 @@ class RemoteController extends ChangeNotifier {
   bool get busy => _busy;
   bool get isOnline => _online;
   bool get hasMedia => _hasMedia;
+  bool get hasInputAccess => _hasInputAccess;
   String? get statusMessage => _statusMessage;
   String? get errorMessage => _errorMessage;
 
@@ -188,6 +190,14 @@ class RemoteController extends ChangeNotifier {
             return false;
           }
         },
+        hasInputAccessProvider: () async {
+          try {
+            return await _inputChannel.invokeMethod<bool>('hasInputAccess') ??
+                false;
+          } catch (_) {
+            return false;
+          }
+        },
       );
       await _server!.start();
       notifyListeners();
@@ -227,6 +237,7 @@ class RemoteController extends ChangeNotifier {
     }
     _online = true;
     _hasMedia = info.hasMedia;
+    _hasInputAccess = info.hasInputAccess;
     _rootName = info.sharedRootName;
     if (info.hostname.isNotEmpty && info.hostname != _config.pairedHostname) {
       _config = _config.copyWith(pairedHostname: info.hostname);
