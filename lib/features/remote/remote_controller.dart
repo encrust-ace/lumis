@@ -100,6 +100,8 @@ class RemoteController extends ChangeNotifier {
   String? _localIp;
   String? _activePairingPin;
   bool _busy = false;
+  bool _online = false;
+  bool _hasMedia = false;
   String? _statusMessage;
   String? _errorMessage;
 
@@ -116,6 +118,8 @@ class RemoteController extends ChangeNotifier {
   bool get isPairing => _activePairingPin != null;
   int get port => RemotePcServer.defaultPort;
   bool get busy => _busy;
+  bool get isOnline => _online;
+  bool get hasMedia => _hasMedia;
   String? get statusMessage => _statusMessage;
   String? get errorMessage => _errorMessage;
 
@@ -164,16 +168,70 @@ class RemoteController extends ChangeNotifier {
           await _saveConfig();
           notifyListeners();
         },
+        onDeviceUnpaired: (token) async {
+          final next = _config.pairedDevices
+              .where((d) => d.token != token)
+              .toList(growable: false);
+          if (next.length != _config.pairedDevices.length) {
+            _config = _config.copyWith(pairedDevices: next);
+            _statusMessage = 'Phone unpaired.';
+            _errorMessage = null;
+            await _saveConfig();
+            notifyListeners();
+          }
+        },
         onInputEvent: _handleRemoteInput,
+        hasMediaProvider: () async {
+          try {
+            return await _inputChannel.invokeMethod<bool>('hasMedia') ?? false;
+          } catch (_) {
+            return false;
+          }
+        },
       );
       await _server!.start();
       notifyListeners();
     } else if (_config.isPaired) {
       _rootName = _config.pairedRootName;
       if (enablePlatformChannels) {
-        unawaited(loadFiles(silent: true));
+        unawaited(checkConnection(silent: true));
       }
     }
+  }
+
+  /// Marks desktop offline immediately (e.g., when the live SSE stream closes).
+  void markOffline() {
+    if (!_online) return;
+    _online = false;
+    notifyListeners();
+  }
+
+  /// Probes whether the paired desktop Lumis server is currently reachable.
+  /// When online, refreshes the current directory listing too.
+  Future<void> checkConnection({bool silent = false}) async {
+    if (!_config.isPaired || isLinuxHost) return;
+    if (!silent) {
+      _busy = true;
+      _errorMessage = null;
+      notifyListeners();
+    }
+    final info = await _client.fetchInfo(_config.pairedHost);
+    if (info == null) {
+      _online = false;
+      _busy = false;
+      if (!silent) {
+        _errorMessage = 'Desktop is offline (${_config.pairedHost}:$port).';
+      }
+      notifyListeners();
+      return;
+    }
+    _online = true;
+    _hasMedia = info.hasMedia;
+    _rootName = info.sharedRootName;
+    if (info.hostname.isNotEmpty && info.hostname != _config.pairedHostname) {
+      _config = _config.copyWith(pairedHostname: info.hostname);
+    }
+    await loadFiles(silent: true);
   }
 
   Future<void> _loadConfig() async {
@@ -296,20 +354,27 @@ class RemoteController extends ChangeNotifier {
     );
     _rootName = res.sharedRootName;
     _currentPath = '';
+    _online = true;
     _statusMessage = 'Paired with ${res.hostname}';
     await _saveConfig();
     notifyListeners();
-    await loadFiles(silent: true);
+    await checkConnection(silent: true);
     return true;
   }
 
   Future<void> unpair() async {
+    final oldHost = _config.pairedHost;
+    final oldToken = _config.pairedToken;
+    if (oldHost.isNotEmpty && oldToken.isNotEmpty) {
+      unawaited(_client.unpair(oldHost, oldToken));
+    }
     _config = _config.copyWith(
       pairedHost: '',
       pairedHostname: '',
       pairedToken: '',
       pairedRootName: 'Shared',
     );
+    _online = false;
     _currentPath = '';
     _entries = const [];
     _lastClipboardPreview = '';
@@ -346,10 +411,12 @@ class RemoteController extends ChangeNotifier {
     );
     _busy = false;
     if (ok) {
+      _online = true;
       _lastClipboardPreview = text;
       _statusMessage = 'Sent clipboard to ${_config.pairedHostname}.';
     } else {
-      _errorMessage = 'Could not send clipboard. Check connection or re-pair.';
+      _online = false;
+      _errorMessage = 'Desktop offline or unpaired.';
     }
     notifyListeners();
     return ok;
@@ -368,10 +435,12 @@ class RemoteController extends ChangeNotifier {
     );
     _busy = false;
     if (text == null) {
-      _errorMessage = 'Could not read PC clipboard. Check connection or re-pair.';
+      _online = false;
+      _errorMessage = 'Desktop offline or unpaired.';
       notifyListeners();
       return false;
     }
+    _online = true;
     await Clipboard.setData(ClipboardData(text: text));
     _lastClipboardPreview = text;
     _statusMessage = text.isEmpty
@@ -400,12 +469,14 @@ class RemoteController extends ChangeNotifier {
     );
     _busy = false;
     if (res == null) {
+      _online = false;
       if (!silent) {
-        _errorMessage = 'Could not load files from ${_config.pairedHostname}.';
+        _errorMessage = 'Desktop is offline (${_config.pairedHostname}).';
       }
       notifyListeners();
       return;
     }
+    _online = true;
     _rootName = res.rootName;
     _currentPath = res.path;
     _entries = res.entries;

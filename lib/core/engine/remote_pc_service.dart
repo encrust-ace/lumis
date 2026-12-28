@@ -70,19 +70,23 @@ class RemotePcInfo {
   const RemotePcInfo({
     required this.hostname,
     required this.sharedRootName,
+    this.hasMedia = true,
   });
 
   final String hostname;
   final String sharedRootName;
+  final bool hasMedia;
 
   Map<String, dynamic> toJson() => {
         'hostname': hostname,
         'sharedRootName': sharedRootName,
+        'hasMedia': hasMedia,
       };
 
   factory RemotePcInfo.fromJson(Map<String, dynamic> json) => RemotePcInfo(
         hostname: json['hostname'] as String? ?? 'desktop',
         sharedRootName: json['sharedRootName'] as String? ?? 'Shared',
+        hasMedia: json['hasMedia'] as bool? ?? true,
       );
 }
 
@@ -174,7 +178,9 @@ class RemotePcServer {
     required this.onGetClipboard,
     required this.onSetClipboard,
     this.onDevicePaired,
+    this.onDeviceUnpaired,
     this.onInputEvent,
+    this.hasMediaProvider,
     this.port = defaultPort,
   });
 
@@ -187,7 +193,9 @@ class RemotePcServer {
   final Future<String> Function() onGetClipboard;
   final Future<void> Function(String text) onSetClipboard;
   final Future<void> Function(PairedDevice device)? onDevicePaired;
+  final Future<void> Function(String token)? onDeviceUnpaired;
   final Future<void> Function(Map<String, dynamic> event)? onInputEvent;
+  final Future<bool> Function()? hasMediaProvider;
   final int port;
 
   HttpServer? _server;
@@ -228,6 +236,8 @@ class RemotePcServer {
       final path = req.uri.path;
       try {
         if (req.method == 'GET' && path == '/api/remote/info') {
+          final hasMedia =
+              hasMediaProvider != null ? await hasMediaProvider!() : true;
           res.headers.contentType = ContentType.json;
           res.statusCode = HttpStatus.ok;
           res.write(
@@ -235,6 +245,7 @@ class RemotePcServer {
               RemotePcInfo(
                 hostname: Platform.localHostname,
                 sharedRootName: _folderDisplayName(sharedRootProvider()),
+                hasMedia: hasMedia,
               ).toJson(),
             ),
           );
@@ -294,6 +305,12 @@ class RemotePcServer {
           res.headers.contentType = ContentType.json;
           res.statusCode = HttpStatus.unauthorized;
           res.write(jsonEncode({'error': 'Pairing required.'}));
+        } else if (req.method == 'POST' && path == '/api/remote/unpair') {
+          final token = req.headers.value(tokenHeader) ?? '';
+          await onDeviceUnpaired?.call(token);
+          res.headers.contentType = ContentType.json;
+          res.statusCode = HttpStatus.ok;
+          res.write(jsonEncode({'ok': true}));
         } else if (req.method == 'GET' && path == '/api/remote/clipboard') {
           final text = await onGetClipboard();
           res.headers.contentType = ContentType.json;
@@ -583,6 +600,21 @@ class RemotePcClient {
       hostname: json['hostname'] as String? ?? 'desktop',
       sharedRootName: json['sharedRootName'] as String? ?? 'Shared',
     );
+  }
+
+  Future<bool> unpair(
+    String host,
+    String token, {
+    Duration timeout = const Duration(milliseconds: 1500),
+  }) async {
+    final json = await _jsonRequest(
+      host,
+      'POST',
+      '/api/remote/unpair',
+      timeout,
+      token: token,
+    );
+    return json?['ok'] == true;
   }
 
   Future<String?> getClipboard(

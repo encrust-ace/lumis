@@ -379,6 +379,48 @@ void send_keysym_tap(int32_t keysym) {
       nullptr, G_DBUS_CALL_FLAGS_NONE, 1000, nullptr, nullptr, nullptr);
 }
 
+// Uses Linux evdev keycodes so GNOME/KDE global shortcut handlers (volume,
+// mute, media keys) react even with no focused window or media session.
+void send_keycode_tap(int32_t keycode) {
+  if (g_input == nullptr || !g_input->session_ready.load()) {
+    ensure_session_async();
+    return;
+  }
+  std::lock_guard<std::mutex> lock(g_input->mutex);
+  if (g_input->bus == nullptr || g_input->session_handle.empty()) return;
+  GVariantBuilder press_opts;
+  g_variant_builder_init(&press_opts, G_VARIANT_TYPE_VARDICT);
+  g_dbus_connection_call(
+      g_input->bus, kPortalBus, kPortalPath, kRemoteIface,
+      "NotifyKeyboardKeycode",
+      g_variant_new("(oa{sv}iu)", g_input->session_handle.c_str(), &press_opts,
+                    keycode, static_cast<uint32_t>(1)),
+      nullptr, G_DBUS_CALL_FLAGS_NONE, 1000, nullptr, nullptr, nullptr);
+
+  GVariantBuilder rel_opts;
+  g_variant_builder_init(&rel_opts, G_VARIANT_TYPE_VARDICT);
+  g_dbus_connection_call(
+      g_input->bus, kPortalBus, kPortalPath, kRemoteIface,
+      "NotifyKeyboardKeycode",
+      g_variant_new("(oa{sv}iu)", g_input->session_handle.c_str(), &rel_opts,
+                    keycode, static_cast<uint32_t>(0)),
+      nullptr, G_DBUS_CALL_FLAGS_NONE, 1000, nullptr, nullptr, nullptr);
+}
+
+bool try_wpctl(const char* const argv[]) {
+  g_autofree gchar* found = g_find_program_in_path("wpctl");
+  if (found == nullptr) return false;
+  GError* err = nullptr;
+  gboolean ok = g_spawn_async(
+      nullptr, const_cast<gchar**>(argv), nullptr,
+      static_cast<GSpawnFlags>(G_SPAWN_SEARCH_PATH |
+                               G_SPAWN_STDOUT_TO_DEV_NULL |
+                               G_SPAWN_STDERR_TO_DEV_NULL),
+      nullptr, nullptr, nullptr, &err);
+  if (err != nullptr) g_error_free(err);
+  return ok == TRUE;
+}
+
 void send_utf8_text(const char* utf8) {
   if (utf8 == nullptr || utf8[0] == '\0') return;
   if (g_input == nullptr || !g_input->session_ready.load()) {
@@ -403,6 +445,38 @@ void send_utf8_text(const char* utf8) {
   }
 }
 
+bool has_active_media_session() {
+  GError* err = nullptr;
+  GDBusConnection* bus = g_bus_get_sync(G_BUS_TYPE_SESSION, nullptr, &err);
+  if (bus == nullptr) {
+    if (err != nullptr) g_error_free(err);
+    return false;
+  }
+  GVariant* ret = g_dbus_connection_call_sync(
+      bus, "org.freedesktop.DBus", "/org/freedesktop/DBus",
+      "org.freedesktop.DBus", "ListNames", nullptr, G_VARIANT_TYPE("(as)"),
+      G_DBUS_CALL_FLAGS_NONE, 800, nullptr, &err);
+  bool found = false;
+  if (ret != nullptr) {
+    GVariantIter* iter = nullptr;
+    g_variant_get(ret, "(as)", &iter);
+    const gchar* name = nullptr;
+    while (g_variant_iter_next(iter, "&s", &name)) {
+      if (name != nullptr &&
+          g_str_has_prefix(name, "org.mpris.MediaPlayer2.")) {
+        found = true;
+        break;
+      }
+    }
+    g_variant_iter_free(iter);
+    g_variant_unref(ret);
+  } else if (err != nullptr) {
+    g_error_free(err);
+  }
+  g_object_unref(bus);
+  return found;
+}
+
 void on_method_call(FlMethodChannel* /*channel*/,
                     FlMethodCall* method_call,
                     gpointer /*user_data*/) {
@@ -410,7 +484,10 @@ void on_method_call(FlMethodChannel* /*channel*/,
   FlValue* args = fl_method_call_get_args(method_call);
   g_autoptr(FlMethodResponse) response = nullptr;
 
-  if (std::strcmp(method, "startSession") == 0) {
+  if (std::strcmp(method, "hasMedia") == 0) {
+    response = FL_METHOD_RESPONSE(fl_method_success_response_new(
+        fl_value_new_bool(has_active_media_session() ? TRUE : FALSE)));
+  } else if (std::strcmp(method, "startSession") == 0) {
     ensure_session_async();
     response = FL_METHOD_RESPONSE(
         fl_method_success_response_new(fl_value_new_bool(TRUE)));
@@ -497,6 +574,24 @@ void on_method_call(FlMethodChannel* /*channel*/,
       sym = 0xFF54;
     } else if (std::strcmp(name, "delete") == 0) {
       sym = 0xFFFF;
+    } else if (std::strcmp(name, "vol_up") == 0) {
+      const char* const args[] = {"wpctl", "set-volume", "-l", "1.0",
+                                  "@DEFAULT_AUDIO_SINK@", "5%+", nullptr};
+      if (!try_wpctl(args)) send_keycode_tap(115);  // KEY_VOLUMEUP
+    } else if (std::strcmp(name, "vol_down") == 0) {
+      const char* const args[] = {"wpctl", "set-volume",
+                                  "@DEFAULT_AUDIO_SINK@", "5%-", nullptr};
+      if (!try_wpctl(args)) send_keycode_tap(114);  // KEY_VOLUMEDOWN
+    } else if (std::strcmp(name, "vol_mute") == 0) {
+      const char* const args[] = {"wpctl", "set-mute",
+                                  "@DEFAULT_AUDIO_SINK@", "toggle", nullptr};
+      if (!try_wpctl(args)) send_keycode_tap(113);  // KEY_MUTE
+    } else if (std::strcmp(name, "media_play") == 0) {
+      send_keycode_tap(164);  // KEY_PLAYPAUSE
+    } else if (std::strcmp(name, "media_prev") == 0) {
+      send_keycode_tap(165);  // KEY_PREVIOUSSONG
+    } else if (std::strcmp(name, "media_next") == 0) {
+      send_keycode_tap(163);  // KEY_NEXTSONG
     }
     if (sym != 0) send_keysym_tap(sym);
     response = FL_METHOD_RESPONSE(

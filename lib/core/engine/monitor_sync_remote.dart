@@ -51,6 +51,34 @@ class MonitorSyncRemoteServer {
   });
 
   static const int defaultPort = 41880;
+  static const int discoveryBeaconPort = 41882;
+
+  /// Sends a single lightweight UDP broadcast so Android phones detect
+  /// the desktop coming online instantaneously with zero polling.
+  static Future<void> broadcastOnlineBeacon() async {
+    RawDatagramSocket? sock;
+    try {
+      sock = await RawDatagramSocket.bind(InternetAddress.anyIPv4, 0);
+      sock.broadcastEnabled = true;
+      final ip = await localIp() ?? '';
+      final payload = utf8.encode(
+        jsonEncode({
+          'type': 'lumis_online',
+          'hostname': Platform.localHostname,
+          'ip': ip,
+          'port': defaultPort,
+        }),
+      );
+      sock.send(
+        payload,
+        InternetAddress('255.255.255.255'),
+        discoveryBeaconPort,
+      );
+    } catch (_) {
+    } finally {
+      sock?.close();
+    }
+  }
 
   final MonitorSyncRemoteStatus Function() statusProvider;
   final Future<void> Function() onStart;

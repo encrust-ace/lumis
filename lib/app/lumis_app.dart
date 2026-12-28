@@ -1,5 +1,9 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
 
+import '../core/engine/monitor_sync_remote.dart';
 import '../core/haptics/lumis_haptics.dart';
 import '../features/diagnostics/diagnostics_screen.dart';
 import '../features/effects/effects_screen.dart';
@@ -79,20 +83,78 @@ class _LumisShell extends StatefulWidget {
 
 class _LumisShellState extends State<_LumisShell> with WidgetsBindingObserver {
   int _index = 0;
+  RawDatagramSocket? _beaconSocket;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     widget.monitorSync?.addListener(_syncVideoPriority);
+    widget.remote?.addListener(_syncRemoteSse);
     _syncVideoPriority();
+    if (!Platform.isLinux) {
+      _startOnlineBeaconListener();
+    }
   }
 
   @override
   void dispose() {
+    _beaconSocket?.close();
+    _beaconSocket = null;
     widget.monitorSync?.removeListener(_syncVideoPriority);
+    widget.remote?.removeListener(_syncRemoteSse);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  Future<void> _startOnlineBeaconListener() async {
+    try {
+      final sock = await RawDatagramSocket.bind(
+        InternetAddress.anyIPv4,
+        MonitorSyncRemoteServer.discoveryBeaconPort,
+        reuseAddress: true,
+      );
+      if (!mounted) {
+        sock.close();
+        return;
+      }
+      _beaconSocket = sock;
+      sock.listen((event) {
+        if (event != RawSocketEvent.read) return;
+        final dg = sock.receive();
+        if (dg == null) return;
+        try {
+          final json = jsonDecode(utf8.decode(dg.data));
+          if (json is! Map<String, dynamic> ||
+              json['type'] != 'lumis_online') {
+            return;
+          }
+          final senderIp = dg.address.address;
+          final remoteHost = widget.remote?.config.pairedHost.trim() ?? '';
+          final syncHost = widget.monitorSync?.config.remoteHost.trim() ?? '';
+          if ((remoteHost.isNotEmpty && remoteHost == senderIp) ||
+              (syncHost.isNotEmpty && syncHost == senderIp)) {
+            widget.remote?.checkConnection(silent: true);
+            widget.monitorSync?.refreshRemoteStatus(silent: true);
+          }
+        } catch (_) {}
+      });
+    } catch (_) {}
+  }
+
+  void _syncRemoteSse() {
+    final ms = widget.monitorSync;
+    final remote = widget.remote;
+    if (ms == null || remote == null || ms.isLinuxNative) return;
+    if (remote.isOnline && ms.remoteStatus == null && !ms.remoteBusy) {
+      final host = remote.config.pairedHost.trim();
+      if (host.isNotEmpty) {
+        if (ms.config.remoteHost.trim().isEmpty) {
+          ms.setRemoteHost(host);
+        }
+        ms.refreshRemoteStatus(silent: true);
+      }
+    }
   }
 
   void _syncVideoPriority() {
@@ -112,6 +174,9 @@ class _LumisShellState extends State<_LumisShell> with WidgetsBindingObserver {
               .map((t) => t.deviceId)
               .toSet()
           : const <String>{};
+      if (ms.remoteStatus == null && (widget.remote?.isOnline ?? false)) {
+        widget.remote?.markOffline();
+      }
     }
     widget.controller.setVideoSyncDeviceIds(claimed);
   }
@@ -121,6 +186,7 @@ class _LumisShellState extends State<_LumisShell> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) {
       widget.controller.engine.rebindUdpSocket();
       widget.controller.probeAllDevices();
+      widget.remote?.checkConnection(silent: true);
     }
   }
 
@@ -211,6 +277,8 @@ class _LumisShellState extends State<_LumisShell> with WidgetsBindingObserver {
                               LumisHaptics.tick();
                               if (i == 0 || i == systemIndex) {
                                 widget.controller.probeAllDevices();
+                              } else if (hasRemote && i == 2) {
+                                widget.remote?.checkConnection(silent: true);
                               }
                             }
                             setState(() => _index = i);
@@ -255,6 +323,8 @@ class _LumisShellState extends State<_LumisShell> with WidgetsBindingObserver {
                       LumisHaptics.tick();
                       if (i == 0 || i == systemIndex) {
                         widget.controller.probeAllDevices();
+                      } else if (hasRemote && i == 2) {
+                        widget.remote?.checkConnection(silent: true);
                       }
                     }
                     setState(() => _index = i);

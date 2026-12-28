@@ -120,6 +120,7 @@ class MonitorSyncController extends ChangeNotifier {
         },
       );
       await _remoteServer!.start();
+      unawaited(MonitorSyncRemoteServer.broadcastOnlineBeacon());
       notifyListeners();
     } else if (_enablePlatformChannels &&
         _config.remoteHost.trim().isNotEmpty) {
@@ -367,6 +368,11 @@ class MonitorSyncController extends ChangeNotifier {
       onDone: () {
         _remoteEventSub = null;
         _remoteEventHost = null;
+        if (_remoteStatus != null || _remoteConfig != null) {
+          _remoteStatus = null;
+          _remoteConfig = null;
+          notifyListeners();
+        }
       },
     );
   }

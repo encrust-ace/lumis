@@ -8,6 +8,32 @@ import '../../core/engine/remote_pc_service.dart';
 import '../../core/haptics/lumis_haptics.dart';
 import 'remote_controller.dart';
 
+Future<bool> _confirmUnpair(
+  BuildContext context, {
+  required String title,
+  required String message,
+}) async {
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text(title),
+      content: Text(message),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(ctx, false),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(backgroundColor: LumisTheme.errRed),
+          onPressed: () => Navigator.pop(ctx, true),
+          child: const Text('Unpair'),
+        ),
+      ],
+    ),
+  );
+  return ok == true;
+}
+
 String _formatBytes(int bytes) {
   if (bytes < 1024) return '$bytes B';
   if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
@@ -200,9 +226,17 @@ class _LinuxRemoteHostView extends StatelessWidget {
                           size: 18,
                           color: scheme.onSurfaceVariant,
                         ),
-                        onPressed: () {
-                          LumisHaptics.destructive();
-                          r.removePairedDevice(dev.id);
+                        onPressed: () async {
+                          final ok = await _confirmUnpair(
+                            context,
+                            title: 'Unpair ${dev.name}?',
+                            message:
+                                'This phone will need a new pairing PIN to reconnect.',
+                          );
+                          if (ok) {
+                            LumisHaptics.destructive();
+                            await r.removePairedDevice(dev.id);
+                          }
                         },
                       ),
                     ),
@@ -463,7 +497,7 @@ class _AndroidRemoteClientViewState extends State<_AndroidRemoteClientView> {
         : '${r.rootName} / ${r.currentPath.replaceAll('/', ' / ')}';
 
     return RefreshIndicator(
-      onRefresh: () => r.loadFiles(),
+      onRefresh: () => r.checkConnection(),
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(10, 8, 10, 24),
@@ -473,22 +507,45 @@ class _AndroidRemoteClientViewState extends State<_AndroidRemoteClientView> {
             padding: const EdgeInsets.symmetric(horizontal: 4),
             child: Row(
               children: [
-                Icon(Icons.desktop_windows_outlined,
-                    size: 16, color: scheme.primary),
-                const SizedBox(width: 6),
+                Container(
+                  width: 8,
+                  height: 8,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: r.isOnline ? LumisTheme.okGreen : LumisTheme.warnAmber,
+                  ),
+                ),
+                const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    '${r.config.pairedHostname} · ${r.config.pairedHost}',
+                    '${r.config.pairedHostname} · ${r.isOnline ? 'Online' : 'Offline'}',
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: scheme.onSurfaceVariant,
+                          color: r.isOnline
+                              ? scheme.onSurface
+                              : LumisTheme.warnAmber,
+                          fontWeight: FontWeight.w500,
                         ),
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
+                IconButton(
+                  tooltip: 'Refresh status',
+                  visualDensity: VisualDensity.compact,
+                  icon: const Icon(Icons.refresh_rounded, size: 18),
+                  onPressed: r.busy ? null : () => r.checkConnection(),
+                ),
                 TextButton(
-                  onPressed: () {
-                    LumisHaptics.destructive();
-                    r.unpair();
+                  onPressed: () async {
+                    final ok = await _confirmUnpair(
+                      context,
+                      title: 'Unpair ${r.config.pairedHostname}?',
+                      message:
+                          'You will need a new 6-digit PIN from your desktop to reconnect.',
+                    );
+                    if (ok) {
+                      LumisHaptics.destructive();
+                      await r.unpair();
+                    }
                   },
                   child: const Text('Unpair'),
                 ),
@@ -496,6 +553,50 @@ class _AndroidRemoteClientViewState extends State<_AndroidRemoteClientView> {
             ),
           ),
 
+          if (!r.isOnline) ...[
+            const SizedBox(height: 6),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.cloud_off_rounded,
+                          size: 20,
+                          color: LumisTheme.warnAmber,
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          'Desktop is offline',
+                          style: Theme.of(context)
+                              .textTheme
+                              .titleSmall
+                              ?.copyWith(fontWeight: FontWeight.w600),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Could not reach ${r.config.pairedHost}:${r.port}. Start Lumis on your PC (or check Wi-Fi) to use Clipboard, Media, Trackpad & Files.',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    FilledButton.tonalIcon(
+                      onPressed: r.busy ? null : () => r.checkConnection(),
+                      icon: const Icon(Icons.refresh_rounded, size: 18),
+                      label: Text(r.busy ? 'Checking…' : 'Retry'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ] else ...[
           // Clipboard Sharing Card
           Card(
             child: Padding(
@@ -552,6 +653,94 @@ class _AndroidRemoteClientViewState extends State<_AndroidRemoteClientView> {
                       ),
                     ),
                   ],
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+
+          // Compact Media & Volume Controls (works independently of Video Sync)
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: IconButton.filledTonal(
+                      tooltip: r.hasMedia ? 'Previous track' : 'No media session',
+                      icon: const Icon(Icons.skip_previous_rounded, size: 20),
+                      onPressed: r.hasMedia
+                          ? () {
+                              LumisHaptics.tick();
+                              r.sendRemoteKey('media_prev');
+                            }
+                          : null,
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: IconButton.filled(
+                      tooltip: r.hasMedia ? 'Play / Pause' : 'No media session',
+                      icon: const Icon(Icons.play_arrow_rounded, size: 22),
+                      onPressed: r.hasMedia
+                          ? () {
+                              LumisHaptics.tick();
+                              r.sendRemoteKey('media_play');
+                            }
+                          : null,
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: IconButton.filledTonal(
+                      tooltip: r.hasMedia ? 'Next track' : 'No media session',
+                      icon: const Icon(Icons.skip_next_rounded, size: 20),
+                      onPressed: r.hasMedia
+                          ? () {
+                              LumisHaptics.tick();
+                              r.sendRemoteKey('media_next');
+                            }
+                          : null,
+                    ),
+                  ),
+                  Container(
+                    width: 1,
+                    height: 24,
+                    margin: const EdgeInsets.symmetric(horizontal: 8),
+                    color: scheme.outlineVariant,
+                  ),
+                  Expanded(
+                    child: IconButton.filledTonal(
+                      tooltip: 'Mute / Unmute',
+                      icon: const Icon(Icons.volume_off_rounded, size: 19),
+                      onPressed: () {
+                        LumisHaptics.tick();
+                        r.sendRemoteKey('vol_mute');
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: IconButton.filledTonal(
+                      tooltip: 'Volume down',
+                      icon: const Icon(Icons.volume_down_rounded, size: 20),
+                      onPressed: () {
+                        LumisHaptics.tick();
+                        r.sendRemoteKey('vol_down');
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: IconButton.filledTonal(
+                      tooltip: 'Volume up',
+                      icon: const Icon(Icons.volume_up_rounded, size: 20),
+                      onPressed: () {
+                        LumisHaptics.tick();
+                        r.sendRemoteKey('vol_up');
+                      },
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -707,6 +896,7 @@ class _AndroidRemoteClientViewState extends State<_AndroidRemoteClientView> {
             ),
           ),
 
+          ],
           if (r.errorMessage != null || r.statusMessage != null) ...[
             const SizedBox(height: 8),
             Padding(
@@ -748,6 +938,7 @@ class _TrackpadPanelState extends State<_TrackpadPanel> {
   double _pendingDx = 0;
   double _pendingDy = 0;
   double _pendingScrollY = 0;
+  double _scrollHapticAccum = 0;
   Timer? _flushTimer;
 
   @override
@@ -911,8 +1102,14 @@ class _TrackpadPanelState extends State<_TrackpadPanel> {
                   behavior: HitTestBehavior.opaque,
                   onVerticalDragUpdate: (details) {
                     _pendingScrollY += details.delta.dy * 1.2;
+                    _scrollHapticAccum += details.delta.dy.abs();
+                    if (_scrollHapticAccum >= 28) {
+                      _scrollHapticAccum = 0;
+                      LumisHaptics.tick();
+                    }
                     _scheduleFlush();
                   },
+                  onVerticalDragEnd: (_) => _scrollHapticAccum = 0,
                   child: Container(
                     width: 34,
                     height: 220,
