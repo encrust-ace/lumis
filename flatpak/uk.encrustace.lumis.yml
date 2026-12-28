@@ -18,6 +18,12 @@ finish-args:
   - --filesystem=xdg-run/pipewire-0:ro
   - --talk-name=org.freedesktop.portal.Desktop
 
+  # Detect active media players (Chrome, Firefox, Spotify, VLC, mpv) via MPRIS
+  - --talk-name=org.mpris.MediaPlayer2.*
+
+  # Audio capture for desktop music-reactive effects
+  - --socket=pulseaudio
+
 modules:
   - name: lumis
     buildsystem: simple
