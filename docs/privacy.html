@@ -61,13 +61,13 @@
 
       <h2>4. Foreground Service &amp; Notifications (<code>POST_NOTIFICATIONS</code>)</h2>
       <p>
-        Lumis only shows notifications while something is actively running — zero idle status-bar
-        clutter:
+        Lumis shows at most <strong>one</strong> dynamic notification at a time, and only while
+        something is actively running (zero idle status-bar clutter):
       </p>
       <ul>
-        <li><strong>Active Audio / Effect Streaming:</strong> Runs a user-initiated foreground service (<code>FOREGROUND_SERVICE_MICROPHONE</code> and/or <code>FOREGROUND_SERVICE_CONNECTED_DEVICE</code>) with a silent ongoing notification containing <strong>Stop</strong> and <strong>All Off</strong> actions, holding a WakeLock / Wi-Fi lock so streaming continues reliably while the screen is locked. Locks and notifications are released immediately on stop.</li>
-        <li><strong>Desktop Screen Sync:</strong> Shows a silent status notification with <strong>Stop Sync</strong> and <strong>All Off</strong> actions while desktop monitor sync is active.</li>
-        <li><strong>PC Media Controls (<code>MediaSession</code> / <code>MediaStyle</code>):</strong> When a paired Linux desktop has media actively <em>Playing</em> or <em>Paused</em> (never when stopped or idle), Lumis displays a native Android media player card with Previous, Play/Pause, and Next controls.</li>
+        <li><strong>Active Audio / Effect Streaming:</strong> Runs a user-initiated foreground service (<code>FOREGROUND_SERVICE_MICROPHONE</code> and/or <code>FOREGROUND_SERVICE_CONNECTED_DEVICE</code>) with a silent ongoing notification containing a <strong>Stop</strong> action, holding a WakeLock / Wi-Fi lock so streaming continues reliably while the screen is locked. Locks and notifications are released immediately on stop.</li>
+        <li><strong>Desktop Screen Sync:</strong> Shows a silent status notification with <strong>Stop Sync</strong> (plus <strong>Play/Pause</strong> and <strong>Next</strong> when desktop media is active).</li>
+        <li><strong>PC Media Controls:</strong> When a paired Linux desktop has media actively <em>Playing</em> or <em>Paused</em> (never when stopped or idle), the notification displays the track title, artist, and <strong>Prev</strong>, <strong>Play/Pause</strong>, and <strong>Next</strong> actions.</li>
       </ul>
 
       <h2>5. Screen Capture (Linux Desktop Only)</h2>
@@ -88,8 +88,8 @@
         <li><strong>Clipboard sharing:</strong> only runs when you tap <em>Send to PC</em> or <em>Get from PC</em>. Nothing is polled in the background or stored remotely.</li>
         <li><strong>File transfers:</strong> strictly scoped to the single <em>Shared Folder</em> you select on desktop, with path-traversal protection and direct streaming between your phone and PC.</li>
         <li><strong>Trackpad, volume &amp; live keyboard:</strong> uses your Linux desktop's <code>org.freedesktop.portal.RemoteDesktop</code> API with explicit OS permission (plus local <code>wpctl</code> for desktop volume/mute). Keystrokes and pointer events are forwarded directly to your desktop session and are never logged or saved.</li>
-        <li><strong>Desktop media metadata &amp; thumbnails:</strong> reads active MPRIS <code>PlaybackStatus</code>, track title, artist, and artwork URL only while a desktop media player is <em>Playing</em> or <em>Paused</em>. On Android, public <code>http(s)://</code> thumbnail URLs are fetched ephemerally into memory solely to render the local media notification card and are never stored, logged, or shared with any third party.</li>
-        <li><strong>Live status over LAN:</strong> paired desktop online/offline and sync status use event-driven local Server-Sent Events (SSE) and a lightweight UDP discovery beacon (port <code>41882</code>) with no background polling or cloud relay.</li>
+        <li><strong>Desktop media metadata:</strong> reads active MPRIS <code>PlaybackStatus</code>, track title, and artist over D-Bus only while a desktop media player is <em>Playing</em> or <em>Paused</em>, and pushes updates live to your paired phone over local LAN Server-Sent Events (SSE). Nothing is stored, logged, or sent to any external server.</li>
+        <li><strong>Live status over LAN:</strong> paired desktop online/offline, sync, and media status use event-driven local SSE (ports <code>41880</code> / <code>41881</code>) and a lightweight UDP discovery beacon (port <code>41882</code>) with no background polling or cloud relay.</li>
       </ul>
 
       <h2>7. Local Storage &amp; Backups</h2>
