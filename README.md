@@ -67,10 +67,10 @@ Lumis gives you direct LAN control over **WLED**, **WiZ**, and **ESPHome** light
 ### Audio & Video Effects (Persisted Split Tabs + Isolated Engines)
 - **Effects** is split into persisted **Audio** and **Video** tabs (remembers your last tab) with automatic **Video Sync priority** so Audio pauses cleanly on any strip actively driven by Video Sync.
 - All audio frame pacing, effect math, smoothing, and UDP packetization run in a dedicated Dart `Isolate` (never on the UI thread).
-- **Music-Reactive:** `Scroll`, `Energy`, `Wavelength`, `Power`, `Bars`, `Beat Pulse` — with **Auto Boost (AGC)**, **Manual Boost**, **Noise Gate**, asymmetric attack/release filters, and separable Gaussian blur.
+- **Music-Reactive:** `Scroll`, `Energy`, `Wavelength`, `Power`, `Bars`, `Beat Pulse` — with **Auto Boost (AGC)**, **Manual Boost**, **Noise Gate**, asymmetric attack/release filters, density-aware separable Gaussian blur (smooth across WS2811 grouped strips and high-density WS2812 strips), and **Reset defaults**.
 - **Plain / Ambient:** `Gradient Fade`, `Single Color`, `Off` (microphone stays off).
 - Precomputed 256-entry gradient LUTs: `Blade`, `Rainbow`, `Fire / Rust`, `Dancefloor`, `Plasma`, `Sunset`, `Ocean`, `Jungle`, `Viridis`.
-- **Android Lock-Screen Streaming:** Native `AudioRecord` + 256-pt FFT with automatic mic lifecycle and a foreground service (`LumisStreamService`) so streaming continues while the screen is locked.
+- **Android & Linux Live Mic:** Raw `AudioSource.UNPROCESSED` 256-pt FFT on Android (30 ms peak-hold) with a foreground service (`LumisStreamService` with **Stop** and **All Off** actions) for lock-screen streaming, plus native GStreamer mic capture on Linux (auto-disabled when no mic is detected).
 
 ### Native Wayland Monitor Backlight Sync (Linux)
 - Built in C++ with `org.freedesktop.portal.ScreenCast`, PipeWire, and GStreamer — no Python runtime required.
@@ -84,7 +84,10 @@ Lumis gives you direct LAN control over **WLED**, **WiZ**, and **ESPHome** light
 - **6-Digit PIN Pairing:** Hidden by default; tap **`+ Pair`** on desktop to pair one or more phones, each with its own unique bearer token. Unpairing one phone never disconnects others.
 - **Two-Way Clipboard Sharing:** One-tap **Send to PC** / **Get from PC** (zero background polling).
 - **Two-Way File Explorer:** Browse folders, create folders, delete files/empty folders, download to phone `Downloads`, and upload any file from phone — strictly scoped to your chosen **Shared Folder** (`Choose folder…` native dialog) with path-traversal protection and streaming disk I/O.
-- **Trackpad & Live Virtual Keyboard:** Smooth touch trackpad (drag to move, tap = left click, hold = right click, vertical scroll strip) plus a live keystroke-by-keystroke keyboard (no Send box) powered natively on Wayland via `org.freedesktop.portal.RemoteDesktop`.
+- **Trackpad & Live Virtual Keyboard:** Smooth touch trackpad (drag to move, tap = left click, hold = right click, haptic scroll strip) plus a live keystroke-by-keystroke keyboard (no Send box) powered natively on Wayland via `org.freedesktop.portal.RemoteDesktop` (with automatic reconnect after screen unlock).
+- **Volume & PC Media Controls:** Desktop Volume/Mute (via `wpctl` with evdev fallback) plus live MPRIS media controls (only enabled when media is actively `Playing` or `Paused` — idle browser tabs are ignored).
+- **Live Android Notifications:** Automatic context-aware notifications with zero idle clutter — **Stop** / **All Off** for active streaming, **Stop Sync** / **All Off** for desktop Screen Sync, and a native Android `MediaStyle` player card showing track title, artist, and thumbnail with Previous / Play-Pause / Next controls.
+- **Instant Live Presence:** Real-time Online/Offline status via SSE disconnect detection and a lightweight UDP discovery beacon (`:41882`) — zero polling timers.
 
 ### Native OS Integration
 - Follows system light/dark mode and accent colors live (**XDG Desktop Portal** on GNOME/KDE/Wayland, **Material You** on Android 12+).
@@ -180,6 +183,7 @@ Lumis is **offline-first** and has no analytics, telemetry, or cloud backend:
 - **Microphone (`RECORD_AUDIO`):** Only activated when a music-reactive effect is running on Android. Audio is processed in memory via FFT and never recorded, saved, or uploaded.
 - **Local Network:** Used exclusively to communicate directly with lights and your paired desktop Lumis instance on your LAN.
 - **Clipboard, Files & Remote Input (`Remote` tab):** Protected by 6-digit PIN pairing and per-device tokens. Clipboard and file transfers happen strictly on demand inside your chosen desktop shared folder; remote cursor/keyboard input uses Wayland's `RemoteDesktop` portal with explicit user permission.
+- **Notifications & Media Metadata:** On Android, notifications only appear while audio streaming, Screen Sync, or active PC media playback (`Playing`/`Paused`) is running. Track thumbnails from public `http(s)://` URLs are fetched ephemerally in memory solely for the local `MediaStyle` card and are never stored or shared.
 
 ## Contributing
 

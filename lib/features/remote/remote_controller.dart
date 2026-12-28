@@ -95,6 +95,9 @@ class RemoteController extends ChangeNotifier {
 
   final RemotePcClient _client = RemotePcClient();
   RemotePcServer? _server;
+  StreamSubscription<String>? _mediaSseSub;
+  HttpClient? _mediaSseClient;
+  String? _mediaSseHost;
 
   RemotePcConfig _config = const RemotePcConfig();
   String? _localIp;
@@ -102,6 +105,10 @@ class RemoteController extends ChangeNotifier {
   bool _busy = false;
   bool _online = false;
   bool _hasMedia = false;
+  bool _isPlaying = false;
+  String _mediaTitle = '';
+  String _mediaArtist = '';
+  String _mediaArtUrl = '';
   bool _hasInputAccess = false;
   String? _statusMessage;
   String? _errorMessage;
@@ -121,6 +128,10 @@ class RemoteController extends ChangeNotifier {
   bool get busy => _busy;
   bool get isOnline => _online;
   bool get hasMedia => _hasMedia;
+  bool get isPlaying => _isPlaying;
+  String get mediaTitle => _mediaTitle;
+  String get mediaArtist => _mediaArtist;
+  String get mediaArtUrl => _mediaArtUrl;
   bool get hasInputAccess => _hasInputAccess;
   String? get statusMessage => _statusMessage;
   String? get errorMessage => _errorMessage;
@@ -183,11 +194,25 @@ class RemoteController extends ChangeNotifier {
           }
         },
         onInputEvent: _handleRemoteInput,
-        hasMediaProvider: () async {
+        mediaStatusProvider: () async {
           try {
-            return await _inputChannel.invokeMethod<bool>('hasMedia') ?? false;
+            final res = await _inputChannel
+                .invokeMapMethod<String, dynamic>('getMediaStatus');
+            return (
+              hasMedia: res?['hasMedia'] as bool? ?? false,
+              isPlaying: res?['isPlaying'] as bool? ?? false,
+              title: res?['title'] as String? ?? '',
+              artist: res?['artist'] as String? ?? '',
+              artUrl: res?['artUrl'] as String? ?? '',
+            );
           } catch (_) {
-            return false;
+            return (
+              hasMedia: false,
+              isPlaying: false,
+              title: '',
+              artist: '',
+              artUrl: '',
+            );
           }
         },
         hasInputAccessProvider: () async {
@@ -200,6 +225,20 @@ class RemoteController extends ChangeNotifier {
         },
       );
       await _server!.start();
+      if (enablePlatformChannels) {
+        _inputChannel.setMethodCallHandler((call) async {
+          if (call.method == 'onMediaChanged' && call.arguments is Map) {
+            final map = Map<String, dynamic>.from(call.arguments as Map);
+            _server?.broadcastMediaStatus({
+              'hasMedia': map['hasMedia'] as bool? ?? false,
+              'isPlaying': map['isPlaying'] as bool? ?? false,
+              'title': map['title'] as String? ?? '',
+              'artist': map['artist'] as String? ?? '',
+              'artUrl': map['artUrl'] as String? ?? '',
+            });
+          }
+        });
+      }
       notifyListeners();
     } else if (_config.isPaired) {
       _rootName = _config.pairedRootName;
@@ -211,9 +250,72 @@ class RemoteController extends ChangeNotifier {
 
   /// Marks desktop offline immediately (e.g., when the live SSE stream closes).
   void markOffline() {
+    _stopMediaSse();
     if (!_online) return;
     _online = false;
     notifyListeners();
+  }
+
+  void _startMediaSse() {
+    if (isLinuxHost || !enablePlatformChannels || !_config.isPaired) return;
+    final host = _config.pairedHost;
+    final token = _config.pairedToken;
+    if (_mediaSseSub != null && _mediaSseHost == host) return;
+    _stopMediaSse();
+    _mediaSseHost = host;
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 5);
+    _mediaSseClient = client;
+    unawaited(() async {
+      try {
+        final uri = Uri.http('$host:$port', '/api/remote/events');
+        final req = await client.getUrl(uri);
+        req.headers.set(RemotePcServer.tokenHeader, token);
+        req.headers.set('Accept', 'text/event-stream');
+        final res = await req.close();
+        if (res.statusCode != HttpStatus.ok) {
+          _stopMediaSse();
+          return;
+        }
+        var currentEvent = '';
+        _mediaSseSub = res
+            .transform(utf8.decoder)
+            .transform(const LineSplitter())
+            .listen(
+          (line) {
+            if (line.startsWith('event:')) {
+              currentEvent = line.substring(6).trim();
+            } else if (line.startsWith('data:') && currentEvent == 'media') {
+              try {
+                final data =
+                    jsonDecode(line.substring(5).trim()) as Map<String, dynamic>;
+                _online = true;
+                _hasMedia = data['hasMedia'] as bool? ?? false;
+                _isPlaying = data['isPlaying'] as bool? ?? false;
+                _mediaTitle = data['title'] as String? ?? '';
+                _mediaArtist = data['artist'] as String? ?? '';
+                _mediaArtUrl = data['artUrl'] as String? ?? '';
+                notifyListeners();
+              } catch (_) {}
+            } else if (line.isEmpty) {
+              currentEvent = '';
+            }
+          },
+          onError: (_) => _stopMediaSse(),
+          onDone: () => _stopMediaSse(),
+          cancelOnError: true,
+        );
+      } catch (_) {
+        _stopMediaSse();
+      }
+    }());
+  }
+
+  void _stopMediaSse() {
+    _mediaSseSub?.cancel();
+    _mediaSseSub = null;
+    _mediaSseClient?.close(force: true);
+    _mediaSseClient = null;
+    _mediaSseHost = null;
   }
 
   /// Probes whether the paired desktop Lumis server is currently reachable.
@@ -237,11 +339,16 @@ class RemoteController extends ChangeNotifier {
     }
     _online = true;
     _hasMedia = info.hasMedia;
+    _isPlaying = info.isPlaying;
+    _mediaTitle = info.mediaTitle;
+    _mediaArtist = info.mediaArtist;
+    _mediaArtUrl = info.mediaArtUrl;
     _hasInputAccess = info.hasInputAccess;
     _rootName = info.sharedRootName;
     if (info.hostname.isNotEmpty && info.hostname != _config.pairedHostname) {
       _config = _config.copyWith(pairedHostname: info.hostname);
     }
+    _startMediaSse();
     await loadFiles(silent: true);
   }
 
@@ -702,6 +809,10 @@ class RemoteController extends ChangeNotifier {
 
   Future<void> sendRemoteKey(String key) async {
     if (!_config.isPaired || key.isEmpty) return;
+    if (key == 'media_play' && _hasMedia) {
+      _isPlaying = !_isPlaying;
+      notifyListeners();
+    }
     await _client.sendInput(
       _config.pairedHost,
       _config.pairedToken,
@@ -711,6 +822,7 @@ class RemoteController extends ChangeNotifier {
 
   @override
   Future<void> dispose() async {
+    _stopMediaSse();
     await _server?.stop();
     super.dispose();
   }

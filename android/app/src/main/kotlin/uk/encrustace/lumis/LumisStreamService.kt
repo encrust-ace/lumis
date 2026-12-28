@@ -55,7 +55,9 @@ class LumisStreamService : Service() {
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
                 if (fromUser) {
-                    sendBroadcast(Intent(BROADCAST_STOPPED).setPackage(packageName))
+                    sendBroadcast(
+                        Intent(BROADCAST_STOPPED).setPackage(packageName),
+                    )
                 }
                 return START_NOT_STICKY
             }

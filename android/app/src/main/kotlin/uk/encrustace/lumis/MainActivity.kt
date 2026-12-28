@@ -2,6 +2,10 @@ package uk.encrustace.lumis
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -20,6 +24,7 @@ import android.provider.OpenableColumns
 import java.io.File
 import java.io.FileOutputStream
 import androidx.core.app.ActivityCompat
+import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -38,6 +43,9 @@ class MainActivity : FlutterActivity() {
     private val audioEventChannel = "uk.encrustace.lumis/audio_stream"
     private val reqRecordAudio = 4102
     private val reqPickFile = 4103
+    private val statusChannelId = "lumis_status_v1"
+    private val statusNotificationId = 4202
+    private val broadcastStatusAction = "uk.encrustace.lumis.action.STATUS_NOTIF_ACTION"
 
     private var pendingPermissionResult: MethodChannel.Result? = null
     private var pendingPickFileResult: MethodChannel.Result? = null
@@ -52,10 +60,18 @@ class MainActivity : FlutterActivity() {
     private var audioMethodChannelRef: MethodChannel? = null
     private val streamStopReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            if (intent?.action == LumisStreamService.BROADCAST_STOPPED) {
-                stopMicCapture()
-                mainHandler.post {
-                    audioMethodChannelRef?.invokeMethod("onStreamStoppedFromNotification", null)
+            when (intent?.action) {
+                LumisStreamService.BROADCAST_STOPPED -> {
+                    stopMicCapture()
+                    mainHandler.post {
+                        audioMethodChannelRef?.invokeMethod("onStreamStoppedFromNotification", null)
+                    }
+                }
+                broadcastStatusAction -> {
+                    val action = intent.getStringExtra("status_action") ?: return
+                    mainHandler.post {
+                        audioMethodChannelRef?.invokeMethod("onStatusNotificationAction", action)
+                    }
                 }
             }
         }
@@ -65,7 +81,10 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
 
         val messenger = flutterEngine.dartExecutor.binaryMessenger
-        val filter = IntentFilter(LumisStreamService.BROADCAST_STOPPED)
+        val filter = IntentFilter().apply {
+            addAction(LumisStreamService.BROADCAST_STOPPED)
+            addAction(broadcastStatusAction)
+        }
         ContextCompat.registerReceiver(
             this,
             streamStopReceiver,
@@ -185,6 +204,23 @@ class MainActivity : FlutterActivity() {
                     }
                     result.success(true)
                 }
+                "updateStatusNotification" -> {
+                    val audioStreaming = call.argument<Boolean>("audioStreaming") ?: false
+                    val screenSyncActive = call.argument<Boolean>("screenSyncActive") ?: false
+                    val hasMedia = call.argument<Boolean>("hasMedia") ?: false
+                    val isPlaying = call.argument<Boolean>("isPlaying") ?: false
+                    val title = call.argument<String>("title") ?: ""
+                    val artist = call.argument<String>("artist") ?: ""
+                    updateStatusNotification(
+                        audioStreaming,
+                        screenSyncActive,
+                        hasMedia,
+                        isPlaying,
+                        title,
+                        artist,
+                    )
+                    result.success(true)
+                }
                 else -> result.notImplemented()
             }
         }
@@ -225,6 +261,116 @@ class MainActivity : FlutterActivity() {
                 4103,
             )
         }
+    }
+
+    private fun statusActionPendingIntent(reqCode: Int, action: String): PendingIntent {
+        val intent = Intent(broadcastStatusAction).apply {
+            setPackage(packageName)
+            putExtra("status_action", action)
+        }
+        return PendingIntent.getBroadcast(
+            this,
+            reqCode,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
+
+    private fun updateStatusNotification(
+        audioStreaming: Boolean,
+        screenSyncActive: Boolean,
+        hasMedia: Boolean,
+        isPlaying: Boolean,
+        title: String,
+        artist: String,
+    ) {
+        val nm = getSystemService(NotificationManager::class.java) ?: return
+        // Keep strictly ONE Lumis notification: LumisStreamService (4201) owns
+        // the shade while phone audio/effect streaming is active.
+        if (audioStreaming || (!screenSyncActive && !hasMedia)) {
+            nm.cancel(statusNotificationId)
+            return
+        }
+        if (!hasNotificationPermission()) {
+            ensureNotificationPermission()
+            return
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            nm.createNotificationChannel(
+                NotificationChannel(
+                    statusChannelId,
+                    "Lumis Active Controls",
+                    NotificationManager.IMPORTANCE_LOW,
+                ).apply {
+                    description = "Dynamic controls for Screen Sync and PC media"
+                    setShowBadge(false)
+                    enableVibration(false)
+                    setSound(null, null)
+                    lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+                },
+            )
+        }
+
+        val openIntent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val openPending = PendingIntent.getActivity(
+            this,
+            20,
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+        val builder = NotificationCompat.Builder(this, statusChannelId)
+            .setSmallIcon(R.drawable.ic_launcher_monochrome)
+            .setColor(0xFF38BDF8.toInt())
+            .setSilent(true)
+            .setOnlyAlertOnce(true)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setContentIntent(openPending)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+
+        if (screenSyncActive) {
+            val body = if (hasMedia && title.isNotBlank()) {
+                title
+            } else {
+                "Mirroring desktop monitor to your lights"
+            }
+            builder
+                .setContentTitle("Screen Sync active")
+                .setContentText(body)
+                .setOngoing(true)
+                .setCategory(NotificationCompat.CATEGORY_STATUS)
+                .addAction(0, "Stop Sync", statusActionPendingIntent(21, "stop_screen_sync"))
+            if (hasMedia) {
+                builder
+                    .addAction(
+                        0,
+                        if (isPlaying) "Pause" else "Play",
+                        statusActionPendingIntent(23, "media_play"),
+                    )
+                    .addAction(
+                        0,
+                        "Next",
+                        statusActionPendingIntent(25, "media_next"),
+                    )
+            }
+        } else {
+            val displayTitle = title.ifBlank {
+                if (isPlaying) "PC media playing" else "PC media paused"
+            }
+            val displayBody = artist.ifBlank { "Desktop media controls" }
+            builder
+                .setContentTitle(displayTitle)
+                .setContentText(displayBody)
+                .setOngoing(false)
+                .setCategory(NotificationCompat.CATEGORY_TRANSPORT)
+                .addAction(0, "Prev", statusActionPendingIntent(24, "media_prev"))
+                .addAction(0, if (isPlaying) "Pause" else "Play", statusActionPendingIntent(23, "media_play"))
+                .addAction(0, "Next", statusActionPendingIntent(25, "media_next"))
+        }
+
+        nm.notify(statusNotificationId, builder.build())
     }
 
     override fun onRequestPermissionsResult(
@@ -426,6 +572,10 @@ class MainActivity : FlutterActivity() {
         } catch (_: Exception) {
         }
         stopMicCapture()
+        try {
+            getSystemService(NotificationManager::class.java)?.cancel(statusNotificationId)
+        } catch (_: Exception) {
+        }
         try {
             stopService(Intent(this, LumisStreamService::class.java))
         } catch (_: Exception) {

@@ -29,6 +29,10 @@ class LumisEngineController {
   /// User-facing microphone status message (e.g. permission denied or no mic).
   final ValueNotifier<String?> micStatusMessage = ValueNotifier(null);
 
+  /// Optional callback invoked when the user taps an action on the Android
+  /// Screen Sync / PC media status notification.
+  void Function(String action)? onStatusNotificationAction;
+
   /// Whether a live microphone is available (checked on Linux desktop).
   final ValueNotifier<bool> hasMic = ValueNotifier(true);
 
@@ -71,6 +75,9 @@ class LumisEngineController {
       _audioMethodChannel.setMethodCallHandler((call) async {
         if (call.method == 'onStreamStoppedFromNotification') {
           await stop();
+        } else if (call.method == 'onStatusNotificationAction') {
+          final action = call.arguments as String?;
+          if (action != null) onStatusNotificationAction?.call(action);
         }
       });
     } else if (Platform.isLinux) {
@@ -156,6 +163,30 @@ class LumisEngineController {
     } catch (_) {
       // Ignore stop failures during teardown.
     }
+  }
+
+  /// Updates (or clears) the single dynamic Android status notification so
+  /// Lumis never shows duplicate notifications.
+  void updateStatusNotification({
+    required bool audioStreaming,
+    required bool screenSyncActive,
+    required bool hasMedia,
+    required bool isPlaying,
+    String title = '',
+    String artist = '',
+  }) {
+    if (!spawnIsolate || !Platform.isAndroid) return;
+    _audioMethodChannel.invokeMethod<bool>(
+      'updateStatusNotification',
+      {
+        'audioStreaming': audioStreaming,
+        'screenSyncActive': screenSyncActive,
+        'hasMedia': hasMedia,
+        'isPlaying': isPlaying,
+        'title': title,
+        'artist': artist,
+      },
+    ).catchError((_) => false);
   }
 
   /// Re-binds the UDP/DDP socket after screen unlock or Wi-Fi reconnect.

@@ -84,14 +84,26 @@ class _LumisShell extends StatefulWidget {
 class _LumisShellState extends State<_LumisShell> with WidgetsBindingObserver {
   int _index = 0;
   RawDatagramSocket? _beaconSocket;
+  bool? _lastNotifAudioStreaming;
+  bool? _lastNotifScreenSync;
+  bool? _lastNotifHasMedia;
+  bool? _lastNotifPlaying;
+  String? _lastNotifTitle;
+  String? _lastNotifArtist;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    widget.controller.engine.onStatusNotificationAction =
+        _handleStatusNotificationAction;
+    widget.controller.engine.telemetry.addListener(_syncStatusNotification);
     widget.monitorSync?.addListener(_syncVideoPriority);
+    widget.monitorSync?.addListener(_syncStatusNotification);
     widget.remote?.addListener(_syncRemoteSse);
+    widget.remote?.addListener(_syncStatusNotification);
     _syncVideoPriority();
+    _syncStatusNotification();
     if (!Platform.isLinux) {
       _startOnlineBeaconListener();
     }
@@ -101,10 +113,56 @@ class _LumisShellState extends State<_LumisShell> with WidgetsBindingObserver {
   void dispose() {
     _beaconSocket?.close();
     _beaconSocket = null;
+    widget.controller.engine.telemetry.removeListener(_syncStatusNotification);
     widget.monitorSync?.removeListener(_syncVideoPriority);
+    widget.monitorSync?.removeListener(_syncStatusNotification);
     widget.remote?.removeListener(_syncRemoteSse);
+    widget.remote?.removeListener(_syncStatusNotification);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  void _syncStatusNotification() {
+    final audioStreaming = widget.controller.engine.telemetry.value.running;
+    final screenSync = widget.monitorSync?.remoteStatus?.running ?? false;
+    final remoteOnline = widget.remote?.isOnline ?? false;
+    final hasMedia = remoteOnline && (widget.remote?.hasMedia ?? false);
+    final isPlaying = hasMedia && (widget.remote?.isPlaying ?? false);
+    final title = hasMedia ? (widget.remote?.mediaTitle ?? '') : '';
+    final artist = hasMedia ? (widget.remote?.mediaArtist ?? '') : '';
+    if (audioStreaming == _lastNotifAudioStreaming &&
+        screenSync == _lastNotifScreenSync &&
+        hasMedia == _lastNotifHasMedia &&
+        isPlaying == _lastNotifPlaying &&
+        title == _lastNotifTitle &&
+        artist == _lastNotifArtist) {
+      return;
+    }
+    _lastNotifAudioStreaming = audioStreaming;
+    _lastNotifScreenSync = screenSync;
+    _lastNotifHasMedia = hasMedia;
+    _lastNotifPlaying = isPlaying;
+    _lastNotifTitle = title;
+    _lastNotifArtist = artist;
+    widget.controller.engine.updateStatusNotification(
+      audioStreaming: audioStreaming,
+      screenSyncActive: screenSync,
+      hasMedia: hasMedia,
+      isPlaying: isPlaying,
+      title: title,
+      artist: artist,
+    );
+  }
+
+  Future<void> _handleStatusNotificationAction(String action) async {
+    switch (action) {
+      case 'stop_screen_sync':
+        await widget.monitorSync?.toggleRemoteSync(false);
+      case 'media_prev':
+      case 'media_play':
+      case 'media_next':
+        await widget.remote?.sendRemoteKey(action);
+    }
   }
 
   Future<void> _startOnlineBeaconListener() async {

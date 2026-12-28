@@ -153,6 +153,9 @@ struct RemoteInputState {
   GDBusConnection* bus = nullptr;
   std::string session_handle;
   guint closed_sub = 0;
+  GDBusConnection* mpris_bus = nullptr;
+  guint mpris_sub = 0;
+  guint mpris_debounce_id = 0;
   std::atomic<bool> session_ready{false};
   std::atomic<bool> session_starting{false};
 };
@@ -517,18 +520,73 @@ void send_utf8_text(const char* utf8) {
   }
 }
 
-bool has_active_media_session() {
+struct MediaStatus {
+  bool has_media = false;
+  bool is_playing = false;
+  std::string title;
+  std::string artist;
+  std::string art_url;
+};
+
+void read_mpris_metadata(GDBusConnection* bus,
+                         const gchar* name,
+                         MediaStatus* out) {
+  GError* err = nullptr;
+  GVariant* prop = g_dbus_connection_call_sync(
+      bus, name, "/org/mpris/MediaPlayer2", "org.freedesktop.DBus.Properties",
+      "Get", g_variant_new("(ss)", "org.mpris.MediaPlayer2.Player", "Metadata"),
+      G_VARIANT_TYPE("(v)"), G_DBUS_CALL_FLAGS_NONE, 500, nullptr, &err);
+  if (prop == nullptr) {
+    if (err != nullptr) g_error_free(err);
+    return;
+  }
+  GVariant* val = nullptr;
+  g_variant_get(prop, "(v)", &val);
+  if (val != nullptr) {
+    if (g_variant_is_of_type(val, G_VARIANT_TYPE("a{sv}"))) {
+      GVariant* title_v =
+          g_variant_lookup_value(val, "xesam:title", G_VARIANT_TYPE_STRING);
+      if (title_v != nullptr) {
+        out->title = g_variant_get_string(title_v, nullptr);
+        g_variant_unref(title_v);
+      }
+      GVariant* art_v =
+          g_variant_lookup_value(val, "mpris:artUrl", G_VARIANT_TYPE_STRING);
+      if (art_v != nullptr) {
+        out->art_url = g_variant_get_string(art_v, nullptr);
+        g_variant_unref(art_v);
+      }
+      GVariant* artist_v = g_variant_lookup_value(
+          val, "xesam:artist", G_VARIANT_TYPE_STRING_ARRAY);
+      if (artist_v != nullptr) {
+        GVariantIter* aiter = nullptr;
+        g_variant_get(artist_v, "as", &aiter);
+        const gchar* first_artist = nullptr;
+        if (g_variant_iter_next(aiter, "&s", &first_artist) &&
+            first_artist != nullptr) {
+          out->artist = first_artist;
+        }
+        g_variant_iter_free(aiter);
+        g_variant_unref(artist_v);
+      }
+    }
+    g_variant_unref(val);
+  }
+  g_variant_unref(prop);
+}
+
+MediaStatus query_media_status() {
+  MediaStatus result;
   GError* err = nullptr;
   GDBusConnection* bus = g_bus_get_sync(G_BUS_TYPE_SESSION, nullptr, &err);
   if (bus == nullptr) {
     if (err != nullptr) g_error_free(err);
-    return false;
+    return result;
   }
   GVariant* ret = g_dbus_connection_call_sync(
       bus, "org.freedesktop.DBus", "/org/freedesktop/DBus",
       "org.freedesktop.DBus", "ListNames", nullptr, G_VARIANT_TYPE("(as)"),
       G_DBUS_CALL_FLAGS_NONE, 800, nullptr, &err);
-  bool found = false;
   if (ret != nullptr) {
     GVariantIter* iter = nullptr;
     g_variant_get(ret, "(as)", &iter);
@@ -536,8 +594,43 @@ bool has_active_media_session() {
     while (g_variant_iter_next(iter, "&s", &name)) {
       if (name != nullptr &&
           g_str_has_prefix(name, "org.mpris.MediaPlayer2.")) {
-        found = true;
-        break;
+        GError* prop_err = nullptr;
+        GVariant* prop = g_dbus_connection_call_sync(
+            bus, name, "/org/mpris/MediaPlayer2",
+            "org.freedesktop.DBus.Properties", "Get",
+            g_variant_new("(ss)", "org.mpris.MediaPlayer2.Player",
+                          "PlaybackStatus"),
+            G_VARIANT_TYPE("(v)"), G_DBUS_CALL_FLAGS_NONE, 500, nullptr,
+            &prop_err);
+        if (prop != nullptr) {
+          GVariant* val = nullptr;
+          g_variant_get(prop, "(v)", &val);
+          if (val != nullptr) {
+            if (g_variant_is_of_type(val, G_VARIANT_TYPE_STRING)) {
+              const gchar* status = g_variant_get_string(val, nullptr);
+              if (status != nullptr) {
+                if (std::strcmp(status, "Playing") == 0) {
+                  result.has_media = true;
+                  result.is_playing = true;
+                  result.title.clear();
+                  result.artist.clear();
+                  result.art_url.clear();
+                  read_mpris_metadata(bus, name, &result);
+                } else if (std::strcmp(status, "Paused") == 0) {
+                  if (!result.has_media) {
+                    result.has_media = true;
+                    read_mpris_metadata(bus, name, &result);
+                  }
+                }
+              }
+            }
+            g_variant_unref(val);
+          }
+          g_variant_unref(prop);
+        } else if (prop_err != nullptr) {
+          g_error_free(prop_err);
+        }
+        if (result.is_playing) break;
       }
     }
     g_variant_iter_free(iter);
@@ -546,7 +639,7 @@ bool has_active_media_session() {
     g_error_free(err);
   }
   g_object_unref(bus);
-  return found;
+  return result;
 }
 
 void on_method_call(FlMethodChannel* /*channel*/,
@@ -557,8 +650,23 @@ void on_method_call(FlMethodChannel* /*channel*/,
   g_autoptr(FlMethodResponse) response = nullptr;
 
   if (std::strcmp(method, "hasMedia") == 0) {
+    const auto status = query_media_status();
     response = FL_METHOD_RESPONSE(fl_method_success_response_new(
-        fl_value_new_bool(has_active_media_session() ? TRUE : FALSE)));
+        fl_value_new_bool(status.has_media ? TRUE : FALSE)));
+  } else if (std::strcmp(method, "getMediaStatus") == 0) {
+    const auto status = query_media_status();
+    g_autoptr(FlValue) map = fl_value_new_map();
+    fl_value_set_string_take(map, "hasMedia",
+                             fl_value_new_bool(status.has_media ? TRUE : FALSE));
+    fl_value_set_string_take(
+        map, "isPlaying", fl_value_new_bool(status.is_playing ? TRUE : FALSE));
+    fl_value_set_string_take(map, "title",
+                             fl_value_new_string(status.title.c_str()));
+    fl_value_set_string_take(map, "artist",
+                             fl_value_new_string(status.artist.c_str()));
+    fl_value_set_string_take(map, "artUrl",
+                             fl_value_new_string(status.art_url.c_str()));
+    response = FL_METHOD_RESPONSE(fl_method_success_response_new(map));
   } else if (std::strcmp(method, "hasInputAccess") == 0) {
     const bool granted =
         (g_input != nullptr && g_input->session_ready.load()) ||
@@ -683,6 +791,43 @@ void on_method_call(FlMethodChannel* /*channel*/,
 
 }  // namespace
 
+gboolean push_media_status_idle(gpointer /*user_data*/) {
+  if (g_input == nullptr || g_input->channel == nullptr) {
+    return G_SOURCE_REMOVE;
+  }
+  g_input->mpris_debounce_id = 0;
+  const auto status = query_media_status();
+  g_autoptr(FlValue) map = fl_value_new_map();
+  fl_value_set_string_take(map, "hasMedia",
+                           fl_value_new_bool(status.has_media ? TRUE : FALSE));
+  fl_value_set_string_take(
+      map, "isPlaying", fl_value_new_bool(status.is_playing ? TRUE : FALSE));
+  fl_value_set_string_take(map, "title",
+                           fl_value_new_string(status.title.c_str()));
+  fl_value_set_string_take(map, "artist",
+                           fl_value_new_string(status.artist.c_str()));
+  fl_value_set_string_take(map, "artUrl",
+                           fl_value_new_string(status.art_url.c_str()));
+  fl_method_channel_invoke_method(g_input->channel, "onMediaChanged", map,
+                                  nullptr, nullptr, nullptr);
+  return G_SOURCE_REMOVE;
+}
+
+void on_mpris_properties_changed(GDBusConnection* /*conn*/,
+                                 const gchar* /*sender*/,
+                                 const gchar* /*object_path*/,
+                                 const gchar* /*iface*/,
+                                 const gchar* /*signal*/,
+                                 GVariant* /*parameters*/,
+                                 gpointer /*user_data*/) {
+  if (g_input == nullptr) return;
+  if (g_input->mpris_debounce_id != 0) {
+    g_source_remove(g_input->mpris_debounce_id);
+  }
+  g_input->mpris_debounce_id =
+      g_timeout_add(60, push_media_status_idle, nullptr);
+}
+
 void remote_input_register(FlView* view) {
   if (g_input != nullptr) return;
   g_input = new RemoteInputState();
@@ -695,12 +840,37 @@ void remote_input_register(FlView* view) {
       fl_method_channel_new(messenger, kChannelName, FL_METHOD_CODEC(codec));
   fl_method_channel_set_method_call_handler(g_input->channel, on_method_call,
                                             nullptr, nullptr);
+
+  GError* err = nullptr;
+  g_input->mpris_bus = g_bus_get_sync(G_BUS_TYPE_SESSION, nullptr, &err);
+  if (g_input->mpris_bus != nullptr) {
+    g_input->mpris_sub = g_dbus_connection_signal_subscribe(
+        g_input->mpris_bus, nullptr, "org.freedesktop.DBus.Properties",
+        "PropertiesChanged", "/org/mpris/MediaPlayer2",
+        "org.mpris.MediaPlayer2.Player", G_DBUS_SIGNAL_FLAGS_NONE,
+        on_mpris_properties_changed, nullptr, nullptr);
+  } else if (err != nullptr) {
+    g_error_free(err);
+  }
 }
 
 void remote_input_shutdown() {
   if (g_input == nullptr) return;
   {
     std::lock_guard<std::mutex> lock(g_input->mutex);
+    if (g_input->mpris_debounce_id != 0) {
+      g_source_remove(g_input->mpris_debounce_id);
+      g_input->mpris_debounce_id = 0;
+    }
+    if (g_input->mpris_bus != nullptr) {
+      if (g_input->mpris_sub != 0) {
+        g_dbus_connection_signal_unsubscribe(g_input->mpris_bus,
+                                             g_input->mpris_sub);
+        g_input->mpris_sub = 0;
+      }
+      g_object_unref(g_input->mpris_bus);
+      g_input->mpris_bus = nullptr;
+    }
     close_session_locked(g_input);
     if (g_input->bus != nullptr) {
       g_object_unref(g_input->bus);

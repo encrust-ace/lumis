@@ -71,18 +71,30 @@ class RemotePcInfo {
     required this.hostname,
     required this.sharedRootName,
     this.hasMedia = true,
+    this.isPlaying = false,
+    this.mediaTitle = '',
+    this.mediaArtist = '',
+    this.mediaArtUrl = '',
     this.hasInputAccess = false,
   });
 
   final String hostname;
   final String sharedRootName;
   final bool hasMedia;
+  final bool isPlaying;
+  final String mediaTitle;
+  final String mediaArtist;
+  final String mediaArtUrl;
   final bool hasInputAccess;
 
   Map<String, dynamic> toJson() => {
         'hostname': hostname,
         'sharedRootName': sharedRootName,
         'hasMedia': hasMedia,
+        'isPlaying': isPlaying,
+        'mediaTitle': mediaTitle,
+        'mediaArtist': mediaArtist,
+        'mediaArtUrl': mediaArtUrl,
         'hasInputAccess': hasInputAccess,
       };
 
@@ -90,6 +102,10 @@ class RemotePcInfo {
         hostname: json['hostname'] as String? ?? 'desktop',
         sharedRootName: json['sharedRootName'] as String? ?? 'Shared',
         hasMedia: json['hasMedia'] as bool? ?? true,
+        isPlaying: json['isPlaying'] as bool? ?? false,
+        mediaTitle: json['mediaTitle'] as String? ?? '',
+        mediaArtist: json['mediaArtist'] as String? ?? '',
+        mediaArtUrl: json['mediaArtUrl'] as String? ?? '',
         hasInputAccess: json['hasInputAccess'] as bool? ?? false,
       );
 }
@@ -185,6 +201,7 @@ class RemotePcServer {
     this.onDeviceUnpaired,
     this.onInputEvent,
     this.hasMediaProvider,
+    this.mediaStatusProvider,
     this.hasInputAccessProvider,
     this.port = defaultPort,
   });
@@ -201,10 +218,19 @@ class RemotePcServer {
   final Future<void> Function(String token)? onDeviceUnpaired;
   final Future<void> Function(Map<String, dynamic> event)? onInputEvent;
   final Future<bool> Function()? hasMediaProvider;
+  final Future<
+      ({
+        bool hasMedia,
+        bool isPlaying,
+        String title,
+        String artist,
+        String artUrl,
+      })> Function()? mediaStatusProvider;
   final Future<bool> Function()? hasInputAccessProvider;
   final int port;
 
   HttpServer? _server;
+  final Set<HttpResponse> _sseClients = {};
   int _failedPairAttempts = 0;
   DateTime? _pairLockUntil;
 
@@ -220,7 +246,31 @@ class RemotePcServer {
     }
   }
 
+  /// Pushes a live media status update to all connected Android SSE clients.
+  void broadcastMediaStatus(Map<String, dynamic> status) {
+    if (_sseClients.isEmpty) return;
+    final payload = 'event: media\ndata: ${jsonEncode(status)}\n\n';
+    final dead = <HttpResponse>[];
+    for (final client in List<HttpResponse>.from(_sseClients)) {
+      try {
+        client.write(payload);
+        client.flush().catchError((_) {
+          _sseClients.remove(client);
+        });
+      } catch (_) {
+        dead.add(client);
+      }
+    }
+    _sseClients.removeAll(dead);
+  }
+
   Future<void> stop() async {
+    for (final client in List<HttpResponse>.from(_sseClients)) {
+      try {
+        await client.close();
+      } catch (_) {}
+    }
+    _sseClients.clear();
     await _server?.close(force: true);
     _server = null;
   }
@@ -242,8 +292,21 @@ class RemotePcServer {
       final path = req.uri.path;
       try {
         if (req.method == 'GET' && path == '/api/remote/info') {
-          final hasMedia =
-              hasMediaProvider != null ? await hasMediaProvider!() : true;
+          var hasMedia = true;
+          var isPlaying = false;
+          var mediaTitle = '';
+          var mediaArtist = '';
+          var mediaArtUrl = '';
+          if (mediaStatusProvider != null) {
+            final ms = await mediaStatusProvider!();
+            hasMedia = ms.hasMedia;
+            isPlaying = ms.isPlaying;
+            mediaTitle = ms.title;
+            mediaArtist = ms.artist;
+            mediaArtUrl = ms.artUrl;
+          } else if (hasMediaProvider != null) {
+            hasMedia = await hasMediaProvider!();
+          }
           final hasInputAccess = hasInputAccessProvider != null
               ? await hasInputAccessProvider!()
               : false;
@@ -255,6 +318,10 @@ class RemotePcServer {
                 hostname: Platform.localHostname,
                 sharedRootName: _folderDisplayName(sharedRootProvider()),
                 hasMedia: hasMedia,
+                isPlaying: isPlaying,
+                mediaTitle: mediaTitle,
+                mediaArtist: mediaArtist,
+                mediaArtUrl: mediaArtUrl,
                 hasInputAccess: hasInputAccess,
               ).toJson(),
             ),
@@ -321,6 +388,9 @@ class RemotePcServer {
           res.headers.contentType = ContentType.json;
           res.statusCode = HttpStatus.ok;
           res.write(jsonEncode({'ok': true}));
+        } else if (req.method == 'GET' && path == '/api/remote/events') {
+          unawaited(_handleSse(res));
+          continue;
         } else if (req.method == 'GET' && path == '/api/remote/clipboard') {
           final text = await onGetClipboard();
           res.headers.contentType = ContentType.json;
@@ -379,6 +449,35 @@ class RemotePcServer {
       } finally {
         await res.close();
       }
+    }
+  }
+
+  Future<void> _handleSse(HttpResponse res) async {
+    res.statusCode = HttpStatus.ok;
+    res.headers.contentType = ContentType('text', 'event-stream', charset: 'utf-8');
+    res.headers.set('Cache-Control', 'no-cache');
+    res.headers.set('Connection', 'keep-alive');
+    res.bufferOutput = false;
+    _sseClients.add(res);
+    try {
+      res.write(': connected\n\n');
+      if (mediaStatusProvider != null) {
+        final ms = await mediaStatusProvider!();
+        final payload = jsonEncode({
+          'hasMedia': ms.hasMedia,
+          'isPlaying': ms.isPlaying,
+          'title': ms.title,
+          'artist': ms.artist,
+          'artUrl': ms.artUrl,
+        });
+        res.write('event: media\ndata: $payload\n\n');
+      }
+      await res.flush();
+      await res.done;
+    } catch (_) {
+      // Client disconnected.
+    } finally {
+      _sseClients.remove(res);
     }
   }
 

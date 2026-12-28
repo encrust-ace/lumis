@@ -338,6 +338,13 @@ class RoomController extends ChangeNotifier {
     }
   }
 
+  /// Turns every device across all rooms on or off together.
+  Future<void> setAllPower(bool on) async {
+    for (final d in _devices) {
+      await _dispatch(d.id, LightCommand(power: on));
+    }
+  }
+
   Future<List<LightDevice>> scanLan({
     void Function(LanScanProgress progress)? onProgress,
   }) async {

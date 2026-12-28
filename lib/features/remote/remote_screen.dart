@@ -713,8 +713,15 @@ class _AndroidRemoteClientViewState extends State<_AndroidRemoteClientView> {
                   const SizedBox(width: 4),
                   Expanded(
                     child: IconButton.filled(
-                      tooltip: r.hasMedia ? 'Play / Pause' : 'No media session',
-                      icon: const Icon(Icons.play_arrow_rounded, size: 22),
+                      tooltip: r.hasMedia
+                          ? (r.isPlaying ? 'Pause' : 'Play')
+                          : 'No media session',
+                      icon: Icon(
+                        r.isPlaying
+                            ? Icons.pause_rounded
+                            : Icons.play_arrow_rounded,
+                        size: 22,
+                      ),
                       onPressed: r.hasMedia
                           ? () {
                               LumisHaptics.tick();

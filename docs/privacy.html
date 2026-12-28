@@ -25,7 +25,7 @@
 
     <article>
       <h1>Privacy Policy</h1>
-      <p class="meta">App: <strong>Lumis</strong> (<code>uk.encrustace.lumis</code>) · Effective date: December 27, 2026</p>
+      <p class="meta">App: <strong>Lumis</strong> (<code>uk.encrustace.lumis</code>) · Effective date: December 28, 2026</p>
 
       <p>
         Lumis is an open-source, offline-first lighting controller designed to run entirely on your
@@ -59,14 +59,16 @@
         the same LAN.
       </p>
 
-      <h2>4. Foreground Service &amp; Notifications</h2>
+      <h2>4. Foreground Service &amp; Notifications (<code>POST_NOTIFICATIONS</code>)</h2>
       <p>
-        While real-time LED streaming is active on Android, Lumis runs a user-initiated foreground
-        service (<code>microphone</code> and/or <code>connectedDevice</code>) with a silent ongoing
-        notification (<code>POST_NOTIFICATIONS</code>) and holds a WakeLock / Wi-Fi lock so
-        streaming continues reliably while the screen is locked. Locks and notifications are released
-        immediately when you stop streaming.
+        Lumis only shows notifications while something is actively running — zero idle status-bar
+        clutter:
       </p>
+      <ul>
+        <li><strong>Active Audio / Effect Streaming:</strong> Runs a user-initiated foreground service (<code>FOREGROUND_SERVICE_MICROPHONE</code> and/or <code>FOREGROUND_SERVICE_CONNECTED_DEVICE</code>) with a silent ongoing notification containing <strong>Stop</strong> and <strong>All Off</strong> actions, holding a WakeLock / Wi-Fi lock so streaming continues reliably while the screen is locked. Locks and notifications are released immediately on stop.</li>
+        <li><strong>Desktop Screen Sync:</strong> Shows a silent status notification with <strong>Stop Sync</strong> and <strong>All Off</strong> actions while desktop monitor sync is active.</li>
+        <li><strong>PC Media Controls (<code>MediaSession</code> / <code>MediaStyle</code>):</strong> When a paired Linux desktop has media actively <em>Playing</em> or <em>Paused</em> (never when stopped or idle), Lumis displays a native Android media player card with Previous, Play/Pause, and Next controls.</li>
+      </ul>
 
       <h2>5. Screen Capture (Linux Desktop Only)</h2>
       <p>
@@ -85,7 +87,9 @@
       <ul>
         <li><strong>Clipboard sharing:</strong> only runs when you tap <em>Send to PC</em> or <em>Get from PC</em>. Nothing is polled in the background or stored remotely.</li>
         <li><strong>File transfers:</strong> strictly scoped to the single <em>Shared Folder</em> you select on desktop, with path-traversal protection and direct streaming between your phone and PC.</li>
-        <li><strong>Trackpad &amp; live keyboard:</strong> uses your Linux desktop's <code>org.freedesktop.portal.RemoteDesktop</code> API with explicit OS permission. Keystrokes and pointer events are forwarded directly to your desktop session and are never logged or saved.</li>
+        <li><strong>Trackpad, volume &amp; live keyboard:</strong> uses your Linux desktop's <code>org.freedesktop.portal.RemoteDesktop</code> API with explicit OS permission (plus local <code>wpctl</code> for desktop volume/mute). Keystrokes and pointer events are forwarded directly to your desktop session and are never logged or saved.</li>
+        <li><strong>Desktop media metadata &amp; thumbnails:</strong> reads active MPRIS <code>PlaybackStatus</code>, track title, artist, and artwork URL only while a desktop media player is <em>Playing</em> or <em>Paused</em>. On Android, public <code>http(s)://</code> thumbnail URLs are fetched ephemerally into memory solely to render the local media notification card and are never stored, logged, or shared with any third party.</li>
+        <li><strong>Live status over LAN:</strong> paired desktop online/offline and sync status use event-driven local Server-Sent Events (SSE) and a lightweight UDP discovery beacon (port <code>41882</code>) with no background polling or cloud relay.</li>
       </ul>
 
       <h2>7. Local Storage &amp; Backups</h2>
