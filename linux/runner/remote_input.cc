@@ -152,13 +152,67 @@ struct RemoteInputState {
   std::mutex mutex;
   GDBusConnection* bus = nullptr;
   std::string session_handle;
+  guint closed_sub = 0;
   std::atomic<bool> session_ready{false};
   std::atomic<bool> session_starting{false};
 };
 
 RemoteInputState* g_input = nullptr;
 
+void ensure_session_async();
+
+void on_session_closed(GDBusConnection* /*conn*/,
+                       const gchar* /*sender*/,
+                       const gchar* object_path,
+                       const gchar* /*iface*/,
+                       const gchar* /*signal*/,
+                       GVariant* /*parameters*/,
+                       gpointer user_data) {
+  auto* state = static_cast<RemoteInputState*>(user_data);
+  if (state == nullptr) return;
+  std::lock_guard<std::mutex> lock(state->mutex);
+  if (object_path != nullptr && !state->session_handle.empty() &&
+      state->session_handle != object_path) {
+    return;
+  }
+  if (state->bus != nullptr && state->closed_sub != 0) {
+    g_dbus_connection_signal_unsubscribe(state->bus, state->closed_sub);
+    state->closed_sub = 0;
+  }
+  state->session_handle.clear();
+  state->session_ready.store(false);
+}
+
+void on_portal_call_done(GObject* source, GAsyncResult* res, gpointer user_data) {
+  auto* state = static_cast<RemoteInputState*>(user_data);
+  GError* err = nullptr;
+  GVariant* ret =
+      g_dbus_connection_call_finish(G_DBUS_CONNECTION(source), res, &err);
+  if (ret != nullptr) {
+    g_variant_unref(ret);
+  }
+  if (err != nullptr) {
+    g_error_free(err);
+    if (state != nullptr) {
+      {
+        std::lock_guard<std::mutex> lock(state->mutex);
+        if (state->bus != nullptr && state->closed_sub != 0) {
+          g_dbus_connection_signal_unsubscribe(state->bus, state->closed_sub);
+          state->closed_sub = 0;
+        }
+        state->session_handle.clear();
+        state->session_ready.store(false);
+      }
+      ensure_session_async();
+    }
+  }
+}
+
 void close_session_locked(RemoteInputState* state) {
+  if (state->bus != nullptr && state->closed_sub != 0) {
+    g_dbus_connection_signal_unsubscribe(state->bus, state->closed_sub);
+    state->closed_sub = 0;
+  }
   if (state->bus != nullptr && !state->session_handle.empty()) {
     GError* err = nullptr;
     GVariant* ret = g_dbus_connection_call_sync(
@@ -274,9 +328,19 @@ gpointer start_session_worker(gpointer data) {
 
   {
     std::lock_guard<std::mutex> lock(state->mutex);
-    if (state->bus != nullptr) g_object_unref(state->bus);
+    if (state->bus != nullptr) {
+      if (state->closed_sub != 0) {
+        g_dbus_connection_signal_unsubscribe(state->bus, state->closed_sub);
+        state->closed_sub = 0;
+      }
+      g_object_unref(state->bus);
+    }
     state->bus = bus;
     state->session_handle = session_handle;
+    state->closed_sub = g_dbus_connection_signal_subscribe(
+        state->bus, kPortalBus, kSessionIface, "Closed",
+        state->session_handle.c_str(), nullptr, G_DBUS_SIGNAL_FLAGS_NONE,
+        on_session_closed, state, nullptr);
     state->session_ready.store(true);
   }
   g_free(session_handle);
@@ -309,7 +373,8 @@ void send_pointer_move(double dx, double dy) {
       g_input->bus, kPortalBus, kPortalPath, kRemoteIface,
       "NotifyPointerMotion",
       g_variant_new("(oa{sv}dd)", g_input->session_handle.c_str(), &opts, dx, dy),
-      nullptr, G_DBUS_CALL_FLAGS_NONE, 1000, nullptr, nullptr, nullptr);
+      nullptr, G_DBUS_CALL_FLAGS_NONE, 1000, nullptr, on_portal_call_done,
+      g_input);
 }
 
 void send_pointer_scroll(double dx, double dy) {
@@ -324,7 +389,8 @@ void send_pointer_scroll(double dx, double dy) {
   g_dbus_connection_call(
       g_input->bus, kPortalBus, kPortalPath, kRemoteIface, "NotifyPointerAxis",
       g_variant_new("(oa{sv}dd)", g_input->session_handle.c_str(), &opts, dx, dy),
-      nullptr, G_DBUS_CALL_FLAGS_NONE, 1000, nullptr, nullptr, nullptr);
+      nullptr, G_DBUS_CALL_FLAGS_NONE, 1000, nullptr, on_portal_call_done,
+      g_input);
 }
 
 void send_pointer_click(int32_t button) {
@@ -341,7 +407,8 @@ void send_pointer_click(int32_t button) {
       "NotifyPointerButton",
       g_variant_new("(oa{sv}iu)", g_input->session_handle.c_str(), &press_opts,
                     button, static_cast<uint32_t>(1)),
-      nullptr, G_DBUS_CALL_FLAGS_NONE, 1000, nullptr, nullptr, nullptr);
+      nullptr, G_DBUS_CALL_FLAGS_NONE, 1000, nullptr, on_portal_call_done,
+      g_input);
 
   GVariantBuilder rel_opts;
   g_variant_builder_init(&rel_opts, G_VARIANT_TYPE_VARDICT);
@@ -350,7 +417,8 @@ void send_pointer_click(int32_t button) {
       "NotifyPointerButton",
       g_variant_new("(oa{sv}iu)", g_input->session_handle.c_str(), &rel_opts,
                     button, static_cast<uint32_t>(0)),
-      nullptr, G_DBUS_CALL_FLAGS_NONE, 1000, nullptr, nullptr, nullptr);
+      nullptr, G_DBUS_CALL_FLAGS_NONE, 1000, nullptr, on_portal_call_done,
+      g_input);
 }
 
 void send_keysym_tap(int32_t keysym) {
@@ -367,7 +435,8 @@ void send_keysym_tap(int32_t keysym) {
       "NotifyKeyboardKeysym",
       g_variant_new("(oa{sv}iu)", g_input->session_handle.c_str(), &press_opts,
                     keysym, static_cast<uint32_t>(1)),
-      nullptr, G_DBUS_CALL_FLAGS_NONE, 1000, nullptr, nullptr, nullptr);
+      nullptr, G_DBUS_CALL_FLAGS_NONE, 1000, nullptr, on_portal_call_done,
+      g_input);
 
   GVariantBuilder rel_opts;
   g_variant_builder_init(&rel_opts, G_VARIANT_TYPE_VARDICT);
@@ -376,7 +445,8 @@ void send_keysym_tap(int32_t keysym) {
       "NotifyKeyboardKeysym",
       g_variant_new("(oa{sv}iu)", g_input->session_handle.c_str(), &rel_opts,
                     keysym, static_cast<uint32_t>(0)),
-      nullptr, G_DBUS_CALL_FLAGS_NONE, 1000, nullptr, nullptr, nullptr);
+      nullptr, G_DBUS_CALL_FLAGS_NONE, 1000, nullptr, on_portal_call_done,
+      g_input);
 }
 
 // Uses Linux evdev keycodes so GNOME/KDE global shortcut handlers (volume,
@@ -395,7 +465,8 @@ void send_keycode_tap(int32_t keycode) {
       "NotifyKeyboardKeycode",
       g_variant_new("(oa{sv}iu)", g_input->session_handle.c_str(), &press_opts,
                     keycode, static_cast<uint32_t>(1)),
-      nullptr, G_DBUS_CALL_FLAGS_NONE, 1000, nullptr, nullptr, nullptr);
+      nullptr, G_DBUS_CALL_FLAGS_NONE, 1000, nullptr, on_portal_call_done,
+      g_input);
 
   GVariantBuilder rel_opts;
   g_variant_builder_init(&rel_opts, G_VARIANT_TYPE_VARDICT);
@@ -404,7 +475,8 @@ void send_keycode_tap(int32_t keycode) {
       "NotifyKeyboardKeycode",
       g_variant_new("(oa{sv}iu)", g_input->session_handle.c_str(), &rel_opts,
                     keycode, static_cast<uint32_t>(0)),
-      nullptr, G_DBUS_CALL_FLAGS_NONE, 1000, nullptr, nullptr, nullptr);
+      nullptr, G_DBUS_CALL_FLAGS_NONE, 1000, nullptr, on_portal_call_done,
+      g_input);
 }
 
 bool try_wpctl(const char* const argv[]) {
