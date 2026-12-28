@@ -333,6 +333,33 @@ class _AndroidRemoteClientViewState extends State<_AndroidRemoteClientView> {
   );
   final TextEditingController _pinCtrl = TextEditingController();
   int _mode = 0; // 0 = Trackpad & Keyboard, 1 = Files
+  bool _padLocked = false;
+
+  void _toast(String msg, {bool isError = false}) {
+    if (!mounted || msg.isEmpty) return;
+    final scheme = Theme.of(context).colorScheme;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+          backgroundColor:
+              isError ? scheme.errorContainer : scheme.inverseSurface,
+          content: Text(
+            msg,
+            style: TextStyle(
+              color: isError
+                  ? scheme.onErrorContainer
+                  : scheme.onInverseSurface,
+            ),
+          ),
+          duration: const Duration(seconds: 2),
+        ),
+      );
+  }
 
   @override
   void dispose() {
@@ -499,7 +526,9 @@ class _AndroidRemoteClientViewState extends State<_AndroidRemoteClientView> {
     return RefreshIndicator(
       onRefresh: () => r.checkConnection(),
       child: ListView(
-        physics: const AlwaysScrollableScrollPhysics(),
+        physics: _padLocked
+            ? const NeverScrollableScrollPhysics()
+            : const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(10, 8, 10, 24),
         children: [
           // Header status row
@@ -618,9 +647,15 @@ class _AndroidRemoteClientViewState extends State<_AndroidRemoteClientView> {
                         child: FilledButton.tonalIcon(
                           onPressed: r.busy
                               ? null
-                              : () {
+                              : () async {
                                   LumisHaptics.tick();
-                                  r.sendClipboardToPc();
+                                  final ok = await r.sendClipboardToPc();
+                                  _toast(
+                                    ok
+                                        ? 'Sent to PC clipboard'
+                                        : (r.errorMessage ?? 'Could not send'),
+                                    isError: !ok,
+                                  );
                                 },
                           icon: const Icon(Icons.upload_rounded, size: 18),
                           label: const Text('Send to PC'),
@@ -631,9 +666,19 @@ class _AndroidRemoteClientViewState extends State<_AndroidRemoteClientView> {
                         child: FilledButton.tonalIcon(
                           onPressed: r.busy
                               ? null
-                              : () {
+                              : () async {
                                   LumisHaptics.tick();
-                                  r.pullClipboardFromPc();
+                                  final ok = await r.pullClipboardFromPc();
+                                  // Android 12+ already shows its own native toast
+                                  // when Clipboard.setData copies non-empty text.
+                                  if (!ok || r.lastClipboardPreview.isEmpty) {
+                                    _toast(
+                                      r.errorMessage ??
+                                          r.statusMessage ??
+                                          'PC clipboard is empty',
+                                      isError: !ok,
+                                    );
+                                  }
                                 },
                           icon: const Icon(Icons.download_rounded, size: 18),
                           label: const Text('Get from PC'),
@@ -641,18 +686,6 @@ class _AndroidRemoteClientViewState extends State<_AndroidRemoteClientView> {
                       ),
                     ],
                   ),
-                  if (r.lastClipboardPreview.isNotEmpty) ...[
-                    const SizedBox(height: 8),
-                    Text(
-                      r.lastClipboardPreview,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
                 ],
               ),
             ),
@@ -775,7 +808,14 @@ class _AndroidRemoteClientViewState extends State<_AndroidRemoteClientView> {
           const SizedBox(height: 10),
 
           if (_mode == 0)
-            _TrackpadPanel(remote: r)
+            _TrackpadPanel(
+              remote: r,
+              onTouchActiveChanged: (active) {
+                if (_padLocked != active) {
+                  setState(() => _padLocked = active);
+                }
+              },
+            )
           else
           // File Explorer Card
           Card(
@@ -897,21 +937,6 @@ class _AndroidRemoteClientViewState extends State<_AndroidRemoteClientView> {
           ),
 
           ],
-          if (r.errorMessage != null || r.statusMessage != null) ...[
-            const SizedBox(height: 8),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4),
-              child: Text(
-                r.errorMessage ?? r.statusMessage!,
-                style: TextStyle(
-                  fontSize: 12,
-                  color: r.errorMessage != null
-                      ? LumisTheme.warnAmber
-                      : scheme.primary,
-                ),
-              ),
-            ),
-          ],
         ],
       ),
     );
@@ -919,9 +944,13 @@ class _AndroidRemoteClientViewState extends State<_AndroidRemoteClientView> {
 }
 
 class _TrackpadPanel extends StatefulWidget {
-  const _TrackpadPanel({required this.remote});
+  const _TrackpadPanel({
+    required this.remote,
+    required this.onTouchActiveChanged,
+  });
 
   final RemoteController remote;
+  final ValueChanged<bool> onTouchActiveChanged;
 
   @override
   State<_TrackpadPanel> createState() => _TrackpadPanelState();
@@ -1050,103 +1079,113 @@ class _TrackpadPanelState extends State<_TrackpadPanel> {
             Row(
               children: [
                 Expanded(
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () {
-                      LumisHaptics.tick();
-                      widget.remote.sendPointerClick('left');
-                    },
-                    onLongPress: () {
-                      LumisHaptics.toggle();
-                      widget.remote.sendPointerClick('right');
-                    },
-                    onPanUpdate: (details) {
-                      _pendingDx += details.delta.dx * 1.6;
-                      _pendingDy += details.delta.dy * 1.6;
-                      _scheduleFlush();
-                    },
-                    child: Container(
-                      height: 220,
-                      decoration: BoxDecoration(
-                        color: scheme.surfaceContainerHigh,
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: scheme.outlineVariant),
-                      ),
-                      child: Center(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.mouse_outlined,
-                              size: 28,
-                              color: scheme.onSurfaceVariant
-                                  .withValues(alpha: 0.6),
-                            ),
-                            const SizedBox(height: 6),
-                            Text(
-                              'Drag to move · Tap = Click · Hold = Right-click',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                fontSize: 11,
-                                color: scheme.onSurfaceVariant,
+                  child: Listener(
+                    onPointerDown: (_) => widget.onTouchActiveChanged(true),
+                    onPointerUp: (_) => widget.onTouchActiveChanged(false),
+                    onPointerCancel: (_) => widget.onTouchActiveChanged(false),
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () {
+                        LumisHaptics.tick();
+                        widget.remote.sendPointerClick('left');
+                      },
+                      onLongPress: () {
+                        LumisHaptics.toggle();
+                        widget.remote.sendPointerClick('right');
+                      },
+                      onPanUpdate: (details) {
+                        _pendingDx += details.delta.dx * 1.6;
+                        _pendingDy += details.delta.dy * 1.6;
+                        _scheduleFlush();
+                      },
+                      child: Container(
+                        height: 220,
+                        decoration: BoxDecoration(
+                          color: scheme.surfaceContainerHigh,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: scheme.outlineVariant),
+                        ),
+                        child: Center(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.mouse_outlined,
+                                size: 28,
+                                color: scheme.onSurfaceVariant
+                                    .withValues(alpha: 0.6),
                               ),
-                            ),
-                          ],
+                              const SizedBox(height: 6),
+                              Text(
+                                'Drag to move · Tap = Click · Hold = Right-click',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
                   ),
                 ),
                 const SizedBox(width: 8),
-                GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onVerticalDragUpdate: (details) {
-                    _pendingScrollY += details.delta.dy * 1.2;
-                    _scrollHapticAccum += details.delta.dy.abs();
-                    if (_scrollHapticAccum >= 28) {
-                      _scrollHapticAccum = 0;
-                      LumisHaptics.tick();
-                    }
-                    _scheduleFlush();
-                  },
-                  onVerticalDragEnd: (_) => _scrollHapticAccum = 0,
-                  child: Container(
-                    width: 34,
-                    height: 220,
-                    decoration: BoxDecoration(
-                      color: scheme.surfaceContainerHighest,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: scheme.outlineVariant),
-                    ),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.only(top: 10),
-                          child: Icon(
-                            Icons.keyboard_arrow_up,
-                            size: 18,
-                            color: scheme.onSurfaceVariant,
+                Listener(
+                  onPointerDown: (_) => widget.onTouchActiveChanged(true),
+                  onPointerUp: (_) => widget.onTouchActiveChanged(false),
+                  onPointerCancel: (_) => widget.onTouchActiveChanged(false),
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onVerticalDragUpdate: (details) {
+                      _pendingScrollY += details.delta.dy * 1.2;
+                      _scrollHapticAccum += details.delta.dy.abs();
+                      if (_scrollHapticAccum >= 28) {
+                        _scrollHapticAccum = 0;
+                        LumisHaptics.tick();
+                      }
+                      _scheduleFlush();
+                    },
+                    onVerticalDragEnd: (_) => _scrollHapticAccum = 0,
+                    child: Container(
+                      width: 34,
+                      height: 220,
+                      decoration: BoxDecoration(
+                        color: scheme.surfaceContainerHighest,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: scheme.outlineVariant),
+                      ),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.only(top: 10),
+                            child: Icon(
+                              Icons.keyboard_arrow_up,
+                              size: 18,
+                              color: scheme.onSurfaceVariant,
+                            ),
                           ),
-                        ),
-                        Text(
-                          'S\nC\nR\nO\nL\nL',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 9,
-                            color: scheme.onSurfaceVariant,
-                            height: 1.4,
+                          Text(
+                            'S\nC\nR\nO\nL\nL',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 9,
+                              color: scheme.onSurfaceVariant,
+                              height: 1.4,
+                            ),
                           ),
-                        ),
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 10),
-                          child: Icon(
-                            Icons.keyboard_arrow_down,
-                            size: 18,
-                            color: scheme.onSurfaceVariant,
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 10),
+                            child: Icon(
+                              Icons.keyboard_arrow_down,
+                              size: 18,
+                              color: scheme.onSurfaceVariant,
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),

@@ -452,11 +452,14 @@ class RemoteController extends ChangeNotifier {
       return false;
     }
     _online = true;
-    await Clipboard.setData(ClipboardData(text: text));
-    _lastClipboardPreview = text;
-    _statusMessage = text.isEmpty
-        ? 'PC clipboard is empty.'
-        : 'Copied PC clipboard to phone.';
+    if (text.isNotEmpty) {
+      await Clipboard.setData(ClipboardData(text: text));
+      _lastClipboardPreview = text;
+      _statusMessage = 'Copied PC clipboard to phone.';
+    } else {
+      _lastClipboardPreview = '';
+      _statusMessage = 'PC clipboard is empty (or Lumis window is unfocused on Wayland).';
+    }
     notifyListeners();
     return true;
   }
