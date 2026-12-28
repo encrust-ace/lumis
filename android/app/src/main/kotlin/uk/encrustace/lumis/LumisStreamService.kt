@@ -178,7 +178,7 @@ class LumisStreamService : Service() {
         val subText = if (withMic) "Mic · DDP" else "DDP"
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_launcher_monochrome)
+            .setSmallIcon(R.drawable.ic_stat_lumis)
             .setColor(0xFF38BDF8.toInt())
             .setContentTitle(title)
             .setContentText(body)

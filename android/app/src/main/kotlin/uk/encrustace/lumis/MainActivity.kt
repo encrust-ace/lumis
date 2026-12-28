@@ -322,7 +322,7 @@ class MainActivity : FlutterActivity() {
         )
 
         val builder = NotificationCompat.Builder(this, statusChannelId)
-            .setSmallIcon(R.drawable.ic_launcher_monochrome)
+            .setSmallIcon(R.drawable.ic_stat_lumis)
             .setColor(0xFF38BDF8.toInt())
             .setSilent(true)
             .setOnlyAlertOnce(true)
