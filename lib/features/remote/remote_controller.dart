@@ -441,7 +441,7 @@ class RemoteController extends ChangeNotifier {
   // ---------------------------------------------------------------------------
 
   Future<bool> pairWithDesktop(String host, String pin) async {
-    final h = host.trim();
+    final h = RemotePcClient.normalizeHost(host);
     final p = pin.trim();
     if (h.isEmpty || p.length != 6) {
       _errorMessage = 'Enter PC IP and 6-digit PIN.';
@@ -453,14 +453,15 @@ class RemoteController extends ChangeNotifier {
     _statusMessage = null;
     notifyListeners();
 
-    final res = await _client.pair(
+    final res = await _client.pairDetailed(
       h,
       p,
       deviceName: Platform.isAndroid ? 'Android Phone' : Platform.localHostname,
     );
     _busy = false;
-    if (res == null) {
-      _errorMessage = 'Pairing failed. Check PC IP, PIN, and that Lumis is open on desktop.';
+    if (res.error != null || res.token.isEmpty) {
+      _errorMessage = res.error ??
+          'Pairing failed. Check PC IP, PIN, and that Lumis is open on desktop.';
       notifyListeners();
       return false;
     }

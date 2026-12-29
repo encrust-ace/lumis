@@ -4,6 +4,7 @@ import 'dart:io';
 
 import '../models/color.dart';
 import '../models/device.dart';
+import 'lan_scanner.dart';
 import 'light_driver.dart';
 
 /// Optional local HTTP fallback driver for ESPHome devices exposing
@@ -15,15 +16,23 @@ class EspHomeDriver extends LightDriver {
       : _httpClient = httpClient ?? HttpClient();
 
   final HttpClient _httpClient;
+  final Map<String, String> _resolvedPaths = {};
 
   @override
   LightProtocol get protocol => LightProtocol.esphome;
+
+  String _cacheKey(LightDevice device) =>
+      '${device.host}:${device.effectivePort}';
 
   String _entityPath(LightDevice device) {
     // Preserve exact case-sensitive REST path stored by scanner (e.g. `light/Light`).
     final storedPath = device.mdnsName;
     if (storedPath != null && storedPath.startsWith('light/')) {
       return '/$storedPath';
+    }
+    final cached = _resolvedPaths[_cacheKey(device)];
+    if (cached != null && cached.startsWith('light/')) {
+      return '/$cached';
     }
     final discovered = RegExp(r'^esphome_\d+_\d+_\d+_\d+_(.+)$')
         .firstMatch(device.id);
@@ -34,6 +43,76 @@ class EspHomeDriver extends LightDriver {
     return '/light/$slug';
   }
 
+  /// Auto-discovers the node's first `light/<slug>` REST path from ESPHome's
+  /// SSE `/events` endpoint so manually added nodes work without needing a
+  /// separate LAN scan.
+  Future<String?> _discoverLightPath(LightDevice device) async {
+    final buf = StringBuffer();
+    HttpClientResponse? res;
+    StreamSubscription<String>? sub;
+    try {
+      final uri = Uri(
+        scheme: 'http',
+        host: device.host,
+        port: device.effectivePort,
+        path: '/events',
+      );
+      final req = await _httpClient
+          .getUrl(uri)
+          .timeout(const Duration(milliseconds: 1200));
+      req.persistentConnection = false;
+      res = await req.close().timeout(const Duration(milliseconds: 1200));
+      if (res.statusCode != 200) {
+        await res.drain<void>();
+        return null;
+      }
+      final done = Completer<void>();
+      sub = res.transform(utf8.decoder).listen(
+        (chunk) {
+          buf.write(chunk);
+          if (buf.length > 4096 || buf.toString().contains('"id":"light-')) {
+            if (!done.isCompleted) done.complete();
+          }
+        },
+        onError: (_) {
+          if (!done.isCompleted) done.complete();
+        },
+        onDone: () {
+          if (!done.isCompleted) done.complete();
+        },
+      );
+      await done.future.timeout(
+        const Duration(milliseconds: 1200),
+        onTimeout: () {},
+      );
+    } catch (_) {
+      return null;
+    } finally {
+      await sub?.cancel();
+    }
+    final light = LanScanner.parseEspHomeLightFromEvents(buf.toString());
+    if (light == null) return null;
+    final path = 'light/${light.$1}';
+    _resolvedPaths[_cacheKey(device)] = path;
+    return '/$path';
+  }
+
+  Future<HttpClientResponse> _getEntity(
+    LightDevice device,
+    String entityPath,
+    Duration timeout,
+  ) async {
+    final uri = Uri(
+      scheme: 'http',
+      host: device.host,
+      port: device.effectivePort,
+      path: entityPath,
+    );
+    final req = await _httpClient.getUrl(uri).timeout(timeout);
+    req.persistentConnection = false;
+    return req.close().timeout(timeout);
+  }
+
   @override
   Future<DriverResult<LightState>> fetchState(
     LightDevice device, {
@@ -41,15 +120,16 @@ class EspHomeDriver extends LightDriver {
   }) async {
     final sw = Stopwatch()..start();
     try {
-      final uri = Uri(
-        scheme: 'http',
-        host: device.host,
-        port: device.effectivePort,
-        path: _entityPath(device),
-      );
-      final req = await _httpClient.getUrl(uri).timeout(timeout);
-      req.persistentConnection = false;
-      final res = await req.close().timeout(timeout);
+      var entityPath = _entityPath(device);
+      var res = await _getEntity(device, entityPath, timeout);
+      if (res.statusCode == 404) {
+        await res.drain<void>().timeout(timeout);
+        final discovered = await _discoverLightPath(device);
+        if (discovered != null && discovered != entityPath) {
+          entityPath = discovered;
+          res = await _getEntity(device, entityPath, timeout);
+        }
+      }
       final body = await res.transform(utf8.decoder).join().timeout(timeout);
       sw.stop();
 

@@ -253,14 +253,26 @@ class MonitorSyncRemoteServer {
         type: InternetAddressType.IPv4,
         includeLoopback: false,
       );
+      String? fallbackIp;
       for (final iface in ifaces) {
+        final name = iface.name.toLowerCase();
+        final isVirtual = name.startsWith('docker') ||
+            name.startsWith('br-') ||
+            name.startsWith('veth') ||
+            name.startsWith('virbr') ||
+            name.startsWith('tun') ||
+            name.startsWith('tap') ||
+            name.startsWith('wg') ||
+            name.startsWith('tailscale');
         for (final addr in iface.addresses) {
           final ip = addr.address;
           if (!ip.startsWith('127.') && !ip.startsWith('169.254.')) {
-            return ip;
+            if (!isVirtual) return ip;
+            fallbackIp ??= ip;
           }
         }
       }
+      if (fallbackIp != null) return fallbackIp;
     } catch (_) {}
     return null;
   }

@@ -688,6 +688,112 @@ class RemotePcClient {
     return json == null ? null : RemotePcInfo.fromJson(json);
   }
 
+  /// Normalizes user-entered desktop host (strips optional `http://` scheme
+  /// and trailing `:port`).
+  static String normalizeHost(String raw) {
+    var h = raw.trim();
+    if (h.startsWith('http://')) {
+      h = h.substring(7);
+    } else if (h.startsWith('https://')) {
+      h = h.substring(8);
+    }
+    final slash = h.indexOf('/');
+    if (slash >= 0) h = h.substring(0, slash);
+    final colon = h.indexOf(':');
+    if (colon >= 0) h = h.substring(0, colon);
+    return h.trim();
+  }
+
+  Future<({String token, String hostname, String sharedRootName, String? error})>
+      pairDetailed(
+    String host,
+    String pin, {
+    String deviceName = 'Phone',
+    Duration timeout = const Duration(milliseconds: 3000),
+  }) async {
+    final trimmed = normalizeHost(host);
+    if (trimmed.isEmpty) {
+      return (token: '', hostname: '', sharedRootName: '', error: 'Enter PC IP.');
+    }
+    final client = HttpClient()..connectionTimeout = timeout;
+    try {
+      final uri = Uri(
+        scheme: 'http',
+        host: trimmed,
+        port: port,
+        path: '/api/remote/pair',
+      );
+      final req = await client.postUrl(uri).timeout(timeout);
+      req.persistentConnection = false;
+      final bytes = utf8.encode(
+        jsonEncode({'pin': pin.trim(), 'deviceName': deviceName}),
+      );
+      req.headers.contentType = ContentType.json;
+      req.contentLength = bytes.length;
+      req.add(bytes);
+      final res = await req.close().timeout(timeout);
+      final text = await res.transform(utf8.decoder).join().timeout(timeout);
+      final decoded = jsonDecode(text);
+      if (res.statusCode < 200 || res.statusCode >= 300) {
+        final msg = decoded is Map<String, dynamic>
+            ? (decoded['error'] as String?)
+            : null;
+        return (
+          token: '',
+          hostname: '',
+          sharedRootName: '',
+          error: msg ?? 'HTTP ${res.statusCode} from $trimmed:$port',
+        );
+      }
+      if (decoded is! Map<String, dynamic>) {
+        return (
+          token: '',
+          hostname: '',
+          sharedRootName: '',
+          error: 'Unexpected response from desktop.',
+        );
+      }
+      final token = decoded['token'] as String?;
+      if (token == null || token.isEmpty) {
+        return (
+          token: '',
+          hostname: '',
+          sharedRootName: '',
+          error: 'Desktop did not return a pairing token.',
+        );
+      }
+      return (
+        token: token,
+        hostname: decoded['hostname'] as String? ?? 'desktop',
+        sharedRootName: decoded['sharedRootName'] as String? ?? 'Shared',
+        error: null,
+      );
+    } on TimeoutException {
+      return (
+        token: '',
+        hostname: '',
+        sharedRootName: '',
+        error: 'Timed out reaching $trimmed:$port. Check Wi-Fi / firewall.',
+      );
+    } on SocketException catch (e) {
+      return (
+        token: '',
+        hostname: '',
+        sharedRootName: '',
+        error: 'Cannot reach $trimmed:$port (${e.message}).',
+      );
+    } catch (e) {
+      return (
+        token: '',
+        hostname: '',
+        sharedRootName: '',
+        error: 'Pairing failed: $e',
+      );
+    } finally {
+      client.close(force: true);
+    }
+  }
+
   Future<({String token, String hostname, String sharedRootName})?> pair(
     String host,
     String pin, {
@@ -921,7 +1027,7 @@ class RemotePcClient {
     Map<String, dynamic>? body,
     Map<String, String>? query,
   }) async {
-    final trimmed = host.trim();
+    final trimmed = normalizeHost(host);
     if (trimmed.isEmpty) return null;
     final client = HttpClient()..connectionTimeout = timeout;
     try {

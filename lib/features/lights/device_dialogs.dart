@@ -203,6 +203,7 @@ class _DeviceEditorDialogState extends State<_DeviceEditorDialog> {
       host: host,
       port: parsedPort,
       macAddress: mac,
+      mdnsName: existing?.mdnsName,
       haEntityId: ha,
       streamingEnabled: (isWled || isEspHome) ? _streaming : false,
       reachability: existing?.reachability ?? ReachabilityStatus.unknown,
