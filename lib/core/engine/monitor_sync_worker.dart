@@ -87,8 +87,10 @@ Future<void> monitorSyncWorkerEntry(SendPort replyTo) async {
       final addr = InternetAddress.tryParse(target.host.trim());
       if (udpSocket == null || addr == null) continue;
 
-      if (target.protocol == LightProtocol.wled) {
-        final payload = config.rgbwDdp ? ScreenSyncSampler.packRgbw(rgb) : rgb;
+      if (target.protocol == LightProtocol.wled ||
+          target.protocol == LightProtocol.esphome) {
+        final useRgbw = config.rgbwDdp && target.protocol == LightProtocol.wled;
+        final payload = useRgbw ? ScreenSyncSampler.packRgbw(rgb) : rgb;
         final packets = framer.frameRgb(payload);
         for (final pkt in packets) {
           try {

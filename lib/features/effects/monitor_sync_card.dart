@@ -490,7 +490,7 @@ class _SyncedZoneTile extends StatelessWidget {
                       ),
                       Text(
                         '${target.role.label} · ${(target.brightnessScale * 100).round()}%'
-                        '${target.protocol == LightProtocol.wled ? ' · ${target.ledCount}px' : ' · WiZ'}',
+                        '${target.protocol != LightProtocol.wiz ? ' · ${target.ledCount}px' : ' · WiZ'}',
                         style: TextStyle(
                           color: Theme.of(context).colorScheme.onSurfaceVariant,
                           fontSize: 11,
@@ -607,7 +607,8 @@ class _ZoneEditorDialogState extends State<_ZoneEditorDialog> {
         .where(
           (d) =>
               (d.protocol == LightProtocol.wled ||
-                  d.protocol == LightProtocol.wiz) &&
+                  d.protocol == LightProtocol.wiz ||
+                  d.capabilities.supportsDdp) &&
               !addedIds.contains(d.id),
         )
         .toList(growable: false);
@@ -658,7 +659,7 @@ class _ZoneEditorDialogState extends State<_ZoneEditorDialog> {
     if (device == null && ex == null) return;
 
     final protocol = ex?.protocol ?? device!.protocol;
-    final parsedLeds = protocol == LightProtocol.wled
+    final parsedLeds = protocol != LightProtocol.wiz
         ? (int.tryParse(_ledsCtrl.text.trim()) ?? 60).clamp(1, 2000)
         : 1;
 
@@ -694,7 +695,7 @@ class _ZoneEditorDialogState extends State<_ZoneEditorDialog> {
         ? _available.firstWhere((d) => d.id == _deviceId)
         : null;
     final isWled =
-        (widget.existing?.protocol ?? currentDevice?.protocol) == LightProtocol.wled;
+        (widget.existing?.protocol ?? currentDevice?.protocol) != LightProtocol.wiz;
 
     return AlertDialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 24),

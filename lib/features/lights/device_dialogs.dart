@@ -188,6 +188,8 @@ class _DeviceEditorDialogState extends State<_DeviceEditorDialog> {
     final mac = _macCtrl.text.trim().isEmpty ? null : _macCtrl.text.trim();
     final ha = _haCtrl.text.trim().isEmpty ? null : _haCtrl.text.trim();
     final isWled = _protocol == LightProtocol.wled;
+    final isEspHome = _protocol == LightProtocol.esphome;
+    final supportsDdp = isWled || (isEspHome && _streaming);
     final existing = widget.existing;
 
     final id = existing?.id ??
@@ -202,7 +204,7 @@ class _DeviceEditorDialogState extends State<_DeviceEditorDialog> {
       port: parsedPort,
       macAddress: mac,
       haEntityId: ha,
-      streamingEnabled: isWled ? _streaming : false,
+      streamingEnabled: (isWled || isEspHome) ? _streaming : false,
       reachability: existing?.reachability ?? ReachabilityStatus.unknown,
       lastRttMs: existing?.lastRttMs,
       lastSeenAt: existing?.lastSeenAt,
@@ -212,8 +214,8 @@ class _DeviceEditorDialogState extends State<_DeviceEditorDialog> {
         supportsCct: _supportsCct,
         supportsBrightness: true,
         supportsEffects: isWled,
-        supportsDdp: isWled,
-        pixelCount: isWled ? parsedPixels : 1,
+        supportsDdp: supportsDdp,
+        pixelCount: supportsDdp ? parsedPixels : 1,
       ),
     );
 
@@ -230,6 +232,7 @@ class _DeviceEditorDialogState extends State<_DeviceEditorDialog> {
   Widget build(BuildContext context) {
     final rooms = widget.controller.rooms;
     final isWled = _protocol == LightProtocol.wled;
+    final isEspHome = _protocol == LightProtocol.esphome;
     final defaultPort = switch (_protocol) {
       LightProtocol.wiz => 38899,
       _ => 80,
@@ -345,21 +348,27 @@ class _DeviceEditorDialogState extends State<_DeviceEditorDialog> {
                   ),
                 ],
               ),
-              if (isWled) ...[
-                const SizedBox(height: 12),
-                TextField(
-                  controller: _pixelsCtrl,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(
-                    labelText: 'LED pixel count',
-                  ),
-                ),
+              if (isWled || isEspHome) ...[
+                const SizedBox(height: 8),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
                   title: const Text('Enable DDP streaming'),
+                  subtitle: isEspHome
+                      ? const Text('UDP port 4048 (e.g. KaufHA ddp, max ~480 LEDs)')
+                      : null,
                   value: _streaming,
                   onChanged: (v) => setState(() => _streaming = v),
                 ),
+                if (isWled || _streaming) ...[
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: _pixelsCtrl,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                      labelText: 'LED pixel count',
+                    ),
+                  ),
+                ],
               ],
               const SizedBox(height: 8),
               TextField(
