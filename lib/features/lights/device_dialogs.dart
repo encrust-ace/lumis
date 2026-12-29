@@ -355,7 +355,7 @@ class _DeviceEditorDialogState extends State<_DeviceEditorDialog> {
                   contentPadding: EdgeInsets.zero,
                   title: const Text('Enable DDP streaming'),
                   subtitle: isEspHome
-                      ? const Text('UDP port 4048 (e.g. KaufHA ddp, max ~480 LEDs)')
+                      ? const Text('UDP port 4048 (RGB, max ~480 LEDs)')
                       : null,
                   value: _streaming,
                   onChanged: (v) => setState(() => _streaming = v),
