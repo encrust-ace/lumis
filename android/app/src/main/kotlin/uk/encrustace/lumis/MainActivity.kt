@@ -43,12 +43,15 @@ class MainActivity : FlutterActivity() {
     private val audioEventChannel = "uk.encrustace.lumis/audio_stream"
     private val reqRecordAudio = 4102
     private val reqPickFile = 4103
+    private val reqSaveFile = 4104
     private val statusChannelId = "lumis_status_v1"
     private val statusNotificationId = 4202
     private val broadcastStatusAction = "uk.encrustace.lumis.action.STATUS_NOTIF_ACTION"
 
     private var pendingPermissionResult: MethodChannel.Result? = null
     private var pendingPickFileResult: MethodChannel.Result? = null
+    private var pendingSaveFileResult: MethodChannel.Result? = null
+    private var pendingSaveFileContent: String? = null
     private var notificationPromptShown = false
     private var eventSink: EventChannel.EventSink? = null
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -112,6 +115,23 @@ class MainActivity : FlutterActivity() {
                         }
                         @Suppress("DEPRECATION")
                         startActivityForResult(intent, reqPickFile)
+                    }
+                }
+                "saveFile" -> {
+                    if (pendingSaveFileResult != null) {
+                        result.success(false)
+                    } else {
+                        val fileName = call.argument<String>("fileName") ?: "lumis-backup.json"
+                        val content = call.argument<String>("content") ?: ""
+                        pendingSaveFileResult = result
+                        pendingSaveFileContent = content
+                        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                            addCategory(Intent.CATEGORY_OPENABLE)
+                            type = "application/json"
+                            putExtra(Intent.EXTRA_TITLE, fileName)
+                        }
+                        @Suppress("DEPRECATION")
+                        startActivityForResult(intent, reqSaveFile)
                     }
                 }
                 else -> result.notImplemented()
@@ -524,6 +544,30 @@ class MainActivity : FlutterActivity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         @Suppress("DEPRECATION")
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == reqSaveFile) {
+            val res = pendingSaveFileResult
+            val content = pendingSaveFileContent ?: ""
+            pendingSaveFileResult = null
+            pendingSaveFileContent = null
+            if (resultCode != RESULT_OK || data?.data == null) {
+                res?.success(false)
+                return
+            }
+            val uri = data.data!!
+            thread {
+                val ok = try {
+                    contentResolver.openOutputStream(uri)?.use { out ->
+                        out.write(content.toByteArray(Charsets.UTF_8))
+                        out.flush()
+                    }
+                    true
+                } catch (_: Exception) {
+                    false
+                }
+                mainHandler.post { res?.success(ok) }
+            }
+            return
+        }
         if (requestCode == reqPickFile) {
             val res = pendingPickFileResult
             pendingPickFileResult = null

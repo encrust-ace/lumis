@@ -48,6 +48,65 @@ static void on_storage_method_call(FlMethodChannel* /*channel*/,
       response = FL_METHOD_RESPONSE(fl_method_success_response_new(nullptr));
     }
     g_object_unref(chooser);
+  } else if (g_strcmp0(method, "pickFile") == 0) {
+    GtkWindow* parent = GTK_WINDOW(user_data);
+    GtkFileChooserNative* chooser = gtk_file_chooser_native_new(
+        "Choose Backup JSON", parent, GTK_FILE_CHOOSER_ACTION_OPEN,
+        "Open", "Cancel");
+    GtkFileFilter* filter = gtk_file_filter_new();
+    gtk_file_filter_set_name(filter, "JSON files (*.json)");
+    gtk_file_filter_add_pattern(filter, "*.json");
+    gtk_file_chooser_add_filter(GTK_FILE_CHOOSER(chooser), filter);
+    const gint res = gtk_native_dialog_run(GTK_NATIVE_DIALOG(chooser));
+    if (res == GTK_RESPONSE_ACCEPT) {
+      g_autofree gchar* path =
+          gtk_file_chooser_get_filename(GTK_FILE_CHOOSER(chooser));
+      if (path != nullptr) {
+        g_autoptr(FlValue) map = fl_value_new_map();
+        g_autofree gchar* base = g_path_get_basename(path);
+        fl_value_set_string_take(map, "path", fl_value_new_string(path));
+        fl_value_set_string_take(map, "name", fl_value_new_string(base));
+        response = FL_METHOD_RESPONSE(fl_method_success_response_new(map));
+      } else {
+        response = FL_METHOD_RESPONSE(fl_method_success_response_new(nullptr));
+      }
+    } else {
+      response = FL_METHOD_RESPONSE(fl_method_success_response_new(nullptr));
+    }
+    g_object_unref(chooser);
+  } else if (g_strcmp0(method, "saveFile") == 0) {
+    GtkWindow* parent = GTK_WINDOW(user_data);
+    FlValue* args = fl_method_call_get_args(method_call);
+    const gchar* file_name = "lumis-backup.json";
+    const gchar* content = "";
+    if (args != nullptr && fl_value_get_type(args) == FL_VALUE_TYPE_MAP) {
+      FlValue* fn = fl_value_lookup_string(args, "fileName");
+      FlValue* ct = fl_value_lookup_string(args, "content");
+      if (fn != nullptr && fl_value_get_type(fn) == FL_VALUE_TYPE_STRING) {
+        file_name = fl_value_get_string(fn);
+      }
+      if (ct != nullptr && fl_value_get_type(ct) == FL_VALUE_TYPE_STRING) {
+        content = fl_value_get_string(ct);
+      }
+    }
+    GtkFileChooserNative* chooser = gtk_file_chooser_native_new(
+        "Save Backup JSON", parent, GTK_FILE_CHOOSER_ACTION_SAVE,
+        "Save", "Cancel");
+    gtk_file_chooser_set_do_overwrite_confirmation(
+        GTK_FILE_CHOOSER(chooser), TRUE);
+    gtk_file_chooser_set_current_name(GTK_FILE_CHOOSER(chooser), file_name);
+    const gint res = gtk_native_dialog_run(GTK_NATIVE_DIALOG(chooser));
+    gboolean ok = FALSE;
+    if (res == GTK_RESPONSE_ACCEPT) {
+      g_autofree gchar* path =
+          gtk_file_chooser_get_filename(GTK_FILE_CHOOSER(chooser));
+      if (path != nullptr) {
+        ok = g_file_set_contents(path, content, -1, nullptr);
+      }
+    }
+    response = FL_METHOD_RESPONSE(
+        fl_method_success_response_new(fl_value_new_bool(ok)));
+    g_object_unref(chooser);
   } else if (g_strcmp0(method, "showWindow") == 0) {
     GtkWindow* parent = GTK_WINDOW(user_data);
     if (parent != nullptr) {

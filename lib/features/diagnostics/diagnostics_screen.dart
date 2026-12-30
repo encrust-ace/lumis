@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -462,7 +464,6 @@ Future<void> _showExportDialog(
   MonitorSyncController? monitorSync,
 }) async {
   final json = controller.exportRegistryJson(monitorSync: monitorSync);
-  await Clipboard.setData(ClipboardData(text: json));
   if (!context.mounted) return;
   await showDialog<void>(
     context: context,
@@ -477,7 +478,7 @@ Future<void> _showExportDialog(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Copied to clipboard. Save this JSON or share it with a family member to import in Lumis.',
+              'Save this backup as a .json file or copy it to share with another device.',
               style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12),
             ),
             const SizedBox(height: 10),
@@ -520,6 +521,40 @@ Future<void> _showExportDialog(
           },
           icon: const Icon(Icons.copy, size: 16),
           label: const Text('Copy'),
+        ),
+        TextButton.icon(
+          onPressed: () async {
+            try {
+              const ch = MethodChannel('uk.encrustace.lumis/storage');
+              final ok = await ch.invokeMethod<bool>('saveFile', {
+                    'fileName': 'lumis-backup.json',
+                    'content': json,
+                  }) ??
+                  false;
+              if (ok && ctx.mounted) {
+                LumisHaptics.confirm();
+                final messenger = ScaffoldMessenger.of(context);
+                Navigator.pop(ctx);
+                messenger.showSnackBar(
+                  const SnackBar(
+                    content: Text('Backup saved as lumis-backup.json'),
+                    duration: Duration(seconds: 2),
+                  ),
+                );
+              }
+            } catch (_) {
+              if (ctx.mounted) {
+                ScaffoldMessenger.of(ctx).showSnackBar(
+                  const SnackBar(
+                    content: Text('Could not save backup file.'),
+                    duration: Duration(seconds: 2),
+                  ),
+                );
+              }
+            }
+          },
+          icon: const Icon(Icons.download_outlined, size: 16),
+          label: const Text('Save file'),
         ),
         FilledButton(
           onPressed: () => Navigator.pop(ctx),
@@ -582,6 +617,27 @@ class _ImportBackupDialogState extends State<_ImportBackupDialog> {
         _textCtrl.text = data!.text!;
         _error = null;
       });
+    }
+  }
+
+  Future<void> _pickJsonFile() async {
+    try {
+      const ch = MethodChannel('uk.encrustace.lumis/storage');
+      final picked = await ch.invokeMapMethod<String, dynamic>('pickFile');
+      final path = picked?['path'] as String?;
+      if (path == null || path.isEmpty) return;
+      final file = File(path);
+      final text = await file.readAsString();
+      if (mounted) {
+        setState(() {
+          _textCtrl.text = text;
+          _error = null;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _error = 'Could not read file: $e');
+      }
     }
   }
 
@@ -650,13 +706,21 @@ class _ImportBackupDialogState extends State<_ImportBackupDialog> {
                 ),
               ),
               const SizedBox(height: 10),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton.icon(
-                  onPressed: _pasteFromClipboard,
-                  icon: const Icon(Icons.paste, size: 16),
-                  label: const Text('Paste from clipboard'),
-                ),
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                children: [
+                  TextButton.icon(
+                    onPressed: _pickJsonFile,
+                    icon: const Icon(Icons.folder_open_outlined, size: 16),
+                    label: const Text('Choose file'),
+                  ),
+                  TextButton.icon(
+                    onPressed: _pasteFromClipboard,
+                    icon: const Icon(Icons.paste, size: 16),
+                    label: const Text('Paste'),
+                  ),
+                ],
               ),
               TextField(
                 controller: _textCtrl,
