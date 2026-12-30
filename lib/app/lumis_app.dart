@@ -97,6 +97,10 @@ class _LumisShellState extends State<_LumisShell> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     widget.controller.engine.onStatusNotificationAction =
         _handleStatusNotificationAction;
+    widget.controller.onLocalConfigChanged =
+        widget.remote?.notifyLocalConfigChanged;
+    widget.remote?.onGetSharedConfig = widget.controller.exportSyncPayload;
+    widget.remote?.onApplySharedConfig = widget.controller.applySyncPayload;
     widget.controller.addListener(_syncMonitorHosts);
     widget.controller.engine.telemetry.addListener(_syncStatusNotification);
     widget.monitorSync?.addListener(_syncVideoPriority);

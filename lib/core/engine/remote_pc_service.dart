@@ -203,6 +203,8 @@ class RemotePcServer {
     this.hasMediaProvider,
     this.mediaStatusProvider,
     this.hasInputAccessProvider,
+    this.onGetSharedConfig,
+    this.onApplySharedConfig,
     this.port = defaultPort,
   });
 
@@ -227,6 +229,8 @@ class RemotePcServer {
         String artUrl,
       })> Function()? mediaStatusProvider;
   final Future<bool> Function()? hasInputAccessProvider;
+  final Map<String, dynamic> Function()? onGetSharedConfig;
+  final Future<bool> Function(Map<String, dynamic> payload)? onApplySharedConfig;
   final int port;
 
   HttpServer? _server;
@@ -244,6 +248,24 @@ class RemotePcServer {
     } catch (_) {
       _server = null;
     }
+  }
+
+  /// Pushes a live shared-config update to all connected Android SSE clients.
+  void broadcastConfig(Map<String, dynamic> payload) {
+    if (_sseClients.isEmpty) return;
+    final msg = 'event: config\ndata: ${jsonEncode(payload)}\n\n';
+    final dead = <HttpResponse>[];
+    for (final client in List<HttpResponse>.from(_sseClients)) {
+      try {
+        client.write(msg);
+        client.flush().catchError((_) {
+          _sseClients.remove(client);
+        });
+      } catch (_) {
+        dead.add(client);
+      }
+    }
+    _sseClients.removeAll(dead);
   }
 
   /// Pushes a live media status update to all connected Android SSE clients.
@@ -391,6 +413,26 @@ class RemotePcServer {
         } else if (req.method == 'GET' && path == '/api/remote/events') {
           unawaited(_handleSse(res));
           continue;
+        } else if (req.method == 'GET' && path == '/api/remote/config') {
+          res.headers.contentType = ContentType.json;
+          res.statusCode = HttpStatus.ok;
+          res.write(jsonEncode(onGetSharedConfig?.call() ?? const {}));
+        } else if (req.method == 'POST' && path == '/api/remote/config') {
+          res.headers.contentType = ContentType.json;
+          final raw = await utf8.decoder.bind(req).join();
+          final decoded = jsonDecode(raw);
+          if (decoded is! Map<String, dynamic>) {
+            res.statusCode = HttpStatus.badRequest;
+            res.write(jsonEncode({'error': 'expected JSON object'}));
+          } else {
+            final applied =
+                await (onApplySharedConfig?.call(decoded) ?? Future.value(false));
+            if (applied) {
+              broadcastConfig(onGetSharedConfig?.call() ?? decoded);
+            }
+            res.statusCode = HttpStatus.ok;
+            res.write(jsonEncode({'ok': true, 'applied': applied}));
+          }
         } else if (req.method == 'GET' && path == '/api/remote/clipboard') {
           final text = await onGetClipboard();
           res.headers.contentType = ContentType.json;
@@ -471,6 +513,12 @@ class RemotePcServer {
           'artUrl': ms.artUrl,
         });
         res.write('event: media\ndata: $payload\n\n');
+      }
+      if (onGetSharedConfig != null) {
+        final cfg = onGetSharedConfig!();
+        if (cfg.isNotEmpty) {
+          res.write('event: config\ndata: ${jsonEncode(cfg)}\n\n');
+        }
       }
       await res.flush();
       await res.done;
@@ -828,6 +876,36 @@ class RemotePcClient {
       '/api/remote/unpair',
       timeout,
       token: token,
+    );
+    return json?['ok'] == true;
+  }
+
+  Future<Map<String, dynamic>?> fetchSharedConfig(
+    String host,
+    String token, {
+    Duration timeout = const Duration(milliseconds: 3000),
+  }) =>
+      _jsonRequest(
+        host,
+        'GET',
+        '/api/remote/config',
+        timeout,
+        token: token,
+      );
+
+  Future<bool> pushSharedConfig(
+    String host,
+    String token,
+    Map<String, dynamic> payload, {
+    Duration timeout = const Duration(milliseconds: 3000),
+  }) async {
+    final json = await _jsonRequest(
+      host,
+      'POST',
+      '/api/remote/config',
+      timeout,
+      token: token,
+      body: payload,
     );
     return json?['ok'] == true;
   }

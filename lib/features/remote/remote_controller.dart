@@ -98,6 +98,10 @@ class RemoteController extends ChangeNotifier {
   StreamSubscription<String>? _mediaSseSub;
   HttpClient? _mediaSseClient;
   String? _mediaSseHost;
+  Timer? _configSyncDebounce;
+
+  Map<String, dynamic> Function()? onGetSharedConfig;
+  Future<bool> Function(Map<String, dynamic> payload)? onApplySharedConfig;
 
   RemotePcConfig _config = const RemotePcConfig();
   String? _localIp;
@@ -223,6 +227,9 @@ class RemoteController extends ChangeNotifier {
             return false;
           }
         },
+        onGetSharedConfig: () => onGetSharedConfig?.call() ?? const {},
+        onApplySharedConfig: (payload) async =>
+            await (onApplySharedConfig?.call(payload) ?? Future.value(false)),
       );
       await _server!.start();
       if (enablePlatformChannels) {
@@ -295,6 +302,13 @@ class RemoteController extends ChangeNotifier {
                 _mediaArtist = data['artist'] as String? ?? '';
                 _mediaArtUrl = data['artUrl'] as String? ?? '';
                 notifyListeners();
+              } catch (_) {}
+            } else if (line.startsWith('data:') && currentEvent == 'config') {
+              try {
+                final data =
+                    jsonDecode(line.substring(5).trim()) as Map<String, dynamic>;
+                final apply = onApplySharedConfig;
+                if (apply != null) unawaited(apply(data));
               } catch (_) {}
             } else if (line.isEmpty) {
               currentEvent = '';
@@ -821,8 +835,29 @@ class RemoteController extends ChangeNotifier {
     );
   }
 
+  /// Schedules a debounced shared-config sync (desktop broadcasts over SSE;
+  /// Android pushes to paired desktop when online).
+  void notifyLocalConfigChanged() {
+    _configSyncDebounce?.cancel();
+    _configSyncDebounce = Timer(const Duration(milliseconds: 250), () async {
+      final getter = onGetSharedConfig;
+      if (getter == null) return;
+      final payload = getter();
+      if (isLinuxHost) {
+        _server?.broadcastConfig(payload);
+      } else if (_online && _config.isPaired) {
+        await _client.pushSharedConfig(
+          _config.pairedHost,
+          _config.pairedToken,
+          payload,
+        );
+      }
+    });
+  }
+
   @override
   Future<void> dispose() async {
+    _configSyncDebounce?.cancel();
     _stopMediaSse();
     await _server?.stop();
     super.dispose();

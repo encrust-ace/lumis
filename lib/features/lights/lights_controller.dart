@@ -60,6 +60,9 @@ class RoomController extends ChangeNotifier {
   double _speed = 1.0;
   final Map<String, Map<int, String>> _deviceEffects = {};
   final Set<String> _loadingEffects = {};
+  int _configRevisionMs = 0;
+  bool _suppressConfigBroadcast = false;
+  VoidCallback? onLocalConfigChanged;
 
   List<RoomRecord> get rooms => _rooms;
   List<LightDevice> get devices => _devices;
@@ -218,6 +221,7 @@ class RoomController extends ChangeNotifier {
     );
     _rooms = [..._rooms, room];
     _selectedRoomId = room.id;
+    _markConfigChanged();
     notifyListeners();
     await _persist();
     return room;
@@ -233,6 +237,7 @@ class RoomController extends ChangeNotifier {
               : r,
         )
         .toList(growable: false);
+    _markConfigChanged();
     notifyListeners();
     await _persist();
   }
@@ -247,6 +252,7 @@ class RoomController extends ChangeNotifier {
       _selectedRoomId = _rooms.isNotEmpty ? _rooms.first.id : '';
     }
     _engine.configure(targets: streamTargets);
+    _markConfigChanged();
     notifyListeners();
     await _persist();
   }
@@ -300,6 +306,7 @@ class RoomController extends ChangeNotifier {
     _devices = [..._devices, toSave];
     _selectedRoomId = toSave.roomId;
     _engine.configure(targets: streamTargets);
+    _markConfigChanged();
     notifyListeners();
     await _persist();
   }
@@ -311,6 +318,7 @@ class RoomController extends ChangeNotifier {
     list[idx] = updated;
     _devices = list;
     _engine.configure(targets: streamTargets);
+    _markConfigChanged();
     notifyListeners();
     await _persist();
   }
@@ -318,6 +326,7 @@ class RoomController extends ChangeNotifier {
   Future<void> removeDevice(String deviceId) async {
     _devices = _devices.where((d) => d.id != deviceId).toList(growable: false);
     _engine.configure(targets: streamTargets);
+    _markConfigChanged();
     notifyListeners();
     await _persist();
   }
@@ -327,6 +336,7 @@ class RoomController extends ChangeNotifier {
   Future<void> moveDeviceToRoom(String deviceId, String targetRoomId) async {
     if (!_rooms.any((r) => r.id == targetRoomId)) return;
     _updateDevice(deviceId, (d) => d.copyWith(roomId: targetRoomId));
+    _markConfigChanged();
     await _persist();
   }
 
@@ -484,6 +494,7 @@ class RoomController extends ChangeNotifier {
   void toggleStreamingForDevice(String deviceId, bool enabled) {
     _updateDevice(deviceId, (d) => d.copyWith(streamingEnabled: enabled));
     _engine.configure(targets: streamTargets);
+    _markConfigChanged();
     unawaited(_persist());
   }
 
@@ -634,6 +645,40 @@ class RoomController extends ChangeNotifier {
     updated[idx] = transform(updated[idx]);
     _devices = updated;
     notifyListeners();
+  }
+
+  void _markConfigChanged() {
+    if (_suppressConfigBroadcast) return;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    _configRevisionMs = now > _configRevisionMs ? now : _configRevisionMs + 1;
+    onLocalConfigChanged?.call();
+  }
+
+  /// Exports the shared config bundle with its monotonic revision timestamp
+  /// for automatic paired LAN sync.
+  Map<String, dynamic> exportSyncPayload() => {
+        'updatedAtMs': _configRevisionMs,
+        'json': exportRegistryJson(),
+      };
+
+  /// Applies a newer config bundle received from a paired peer over LAN.
+  /// Returns `true` if applied, `false` if ignored (stale/invalid).
+  Future<bool> applySyncPayload(Map<String, dynamic> payload) async {
+    final incomingTs = (payload['updatedAtMs'] as num?)?.toInt() ?? 0;
+    final rawJson = payload['json'];
+    if (rawJson is! String || rawJson.isEmpty) return false;
+    if (incomingTs > 0 && incomingTs <= _configRevisionMs) return false;
+    _suppressConfigBroadcast = true;
+    try {
+      final err = await importRegistryJson(rawJson, merge: false);
+      if (err != null) return false;
+      _configRevisionMs = incomingTs > _configRevisionMs
+          ? incomingTs
+          : DateTime.now().millisecondsSinceEpoch;
+      return true;
+    } finally {
+      _suppressConfigBroadcast = false;
+    }
   }
 
   Future<void> _persist() => _registry.save(
