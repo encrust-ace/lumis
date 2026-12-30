@@ -458,13 +458,12 @@ class MainActivity : FlutterActivity() {
                     // Scale RMS so normal room music / voice maps comfortably into 0..1.
                     val rms = sqrt(sumSq / fftSize)
                     val energy = (rms * 4.5).coerceIn(0.0, 1.0)
-                    val onset = ((energy - prevEnergy) * 4.0).coerceIn(0.0, 1.0)
-                    prevEnergy = prevEnergy * 0.65 + energy * 0.35
 
                     fft(re, im)
 
                     // Group positive bins (1..fftSize/2) into 16 perceptual bands.
                     val half = fftSize / 2
+                    var bassSum = 0.0
                     for (b in 0 until bandCount) {
                         val startBin = (b * b * half) / (bandCount * bandCount) + 1
                         val endBin = maxOf(
@@ -479,8 +478,14 @@ class MainActivity : FlutterActivity() {
                         }
                         val avg = if (count > 0) magSum / count else 0.0
                         val v = (avg * 0.22).coerceIn(0.0, 1.0)
+                        if (b < 4) bassSum += v
                         if (v > peakBands[b]) peakBands[b] = v
                     }
+                    // Bass-band spectral flux detects kick drums cleanly even
+                    // during loud choruses with vocals/pads.
+                    val bassEnergy = bassSum / 4.0
+                    val onset = ((bassEnergy - prevEnergy) * 4.5).coerceIn(0.0, 1.0)
+                    prevEnergy = prevEnergy * 0.62 + bassEnergy * 0.38
                     if (energy > peakEnergy) peakEnergy = energy
                     if (onset > peakOnset) peakOnset = onset
 

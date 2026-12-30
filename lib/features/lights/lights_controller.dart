@@ -927,9 +927,9 @@ class RoomController extends ChangeNotifier {
     if (incomingEffects != null) {
       final modeName = incomingEffects['activeEffect'];
       if (modeName is String) {
-        _activeEffect = EffectMode.values.firstWhere(
-          (m) => m.name == modeName,
-          orElse: () => _activeEffect,
+        _activeEffect = EffectMode.fromName(
+          modeName,
+          fallback: _activeEffect,
         );
       }
       if (incomingEffects['gradientId'] is String) {

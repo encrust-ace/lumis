@@ -1,13 +1,27 @@
 import 'color.dart';
 
-/// Real-time LedFx-grade audio-reactive effects rendered in the DSP Isolate.
+/// Real-time audio-reactive effects rendered in the DSP Isolate.
 enum EffectMode {
-  scroll('Scroll', 'Bass/mid/high RGB pulses scrolling outward with blur', true),
-  energy('Energy', 'Symmetrical RGB energy bars with smooth diffusion', true),
-  wavelength('Wavelength', 'Perceptual mel spectrum mapped across gradient', true),
-  power('Power', 'Beat-reactive energy bar with white transient sparks', true),
-  bars('Bars', 'Equalizer spectrum bars with gradient coloring', true),
-  beatPulse('Beat Pulse', 'Snap-attack radial beat flash with smooth decay', true),
+  scroll(
+    'Scroll',
+    'Gradient waves shooting outward on every beat',
+    true,
+  ),
+  energy(
+    'Energy',
+    'Center-out bass meter with peak-hold & beat flash',
+    true,
+  ),
+  wavelength(
+    'Spectrum',
+    'High-contrast bass → mid → high equalizer gradient',
+    true,
+  ),
+  beatPulse(
+    'Pulse',
+    'Whole-strip beat flash with silky exponential decay',
+    true,
+  ),
   fade('Gradient Fade', 'Smooth flowing multi-stop gradient (no audio)', false),
   solid('Single Color', 'Steady solid color wash', false),
   off('Off', 'Blackout all streaming targets', false);
@@ -16,6 +30,22 @@ enum EffectMode {
   final String label;
   final String description;
   final bool isAudioReactive;
+
+  /// Parses an [EffectMode] name from JSON, migrating removed legacy modes
+  /// (`power` → `energy`, `bars` → `wavelength`) transparently.
+  static EffectMode fromName(String? name, {EffectMode fallback = off}) {
+    switch (name) {
+      case 'power':
+        return energy;
+      case 'bars':
+        return wavelength;
+      default:
+        return values.firstWhere(
+          (e) => e.name == name,
+          orElse: () => fallback,
+        );
+    }
+  }
 }
 
 /// Local preset/scene persisted independently of Home Assistant.
@@ -57,9 +87,6 @@ class ScenePreset {
             : RgbColor.warmWhite,
         brightness: (json['brightness'] as num?)?.toInt() ?? 200,
         colorTempKelvin: (json['colorTempKelvin'] as num?)?.toInt() ?? 3000,
-        effectMode: EffectMode.values.firstWhere(
-          (e) => e.name == json['effectMode'],
-          orElse: () => EffectMode.off,
-        ),
+        effectMode: EffectMode.fromName(json['effectMode'] as String?),
       );
 }

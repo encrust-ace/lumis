@@ -6,13 +6,13 @@ import '../models/scene.dart';
 import 'audio_frame.dart';
 import 'gradients.dart';
 
-/// Tuning parameters shared across all LedFx-style effects.
+/// Tuning parameters shared across all audio-reactive effects.
 class EffectParams {
   const EffectParams({
     this.gradientId = 'blade',
     this.mirror = true,
-    this.blur = 1.6,
-    this.decay = 0.88,
+    this.blur = 1.1,
+    this.decay = 0.78,
     this.speed = 1.0,
   });
 
@@ -29,11 +29,13 @@ class EffectParams {
   final double speed;
 }
 
-/// Stateful per-strip LedFx-grade DSP renderer.
+/// Stateful per-strip DSP renderer.
 ///
-/// Each strip (or preview bar) gets its own [EffectRenderer] instance so
-/// temporal smoothing, scrolling trails, bass/mid/high exp-filters, sparks,
-/// and spatial Gaussian blur run smoothly with zero cross-strip corruption.
+/// Four distinct, high-contrast audio-reactive effects:
+/// - **Scroll**: gradient-colored traveling waves shooting outward.
+/// - **Energy**: center-out bass meter with peak-hold dot & beat flash.
+/// - **Spectrum**: crisp bass → mid → high frequency gradient.
+/// - **Pulse**: whole-strip beat flash with silky decay.
 class EffectRenderer {
   EffectRenderer();
 
@@ -47,15 +49,15 @@ class EffectRenderer {
   double _smoothHigh = 0;
   double _smoothEnergy = 0;
   double _smoothBeat = 0;
+  double _peakHold = 0;
   double _scrollAccum = 0;
-  double _sparkFlash = 0;
-  final math.Random _rng = math.Random(42);
+  double _lastElapsed = -1;
 
-  // Precomputed 256-entry Gamma LUT (gamma = 1.25) — eliminates per-pixel pow().
+  // Single gentle Gamma LUT (1.12) — keeps rich color without crushing mids.
   static final Float32List _gammaLut = () {
     final lut = Float32List(256);
     for (var i = 0; i < 256; i++) {
-      lut[i] = math.pow(i / 255.0, 1.25).toDouble() * 255.0;
+      lut[i] = math.pow(i / 255.0, 1.12).toDouble() * 255.0;
     }
     return lut;
   }();
@@ -93,13 +95,18 @@ class EffectRenderer {
 
     _ensureBuffers(pixelCount);
 
+    final dt = _lastElapsed < 0
+        ? (1.0 / 30.0)
+        : (elapsedSeconds - _lastElapsed).clamp(0.005, 0.2);
+    _lastElapsed = elapsedSeconds;
+
     // 1. Update smoothed mel bands & Bass / Mid / High energies.
     final bandCount = audio.bands.length;
     if (_smoothBands.length != bandCount && bandCount > 0) {
       _smoothBands = Float32List(bandCount);
     }
-    final decayAlpha = (1.0 - params.decay.clamp(0.0, 0.96)).clamp(0.04, 0.65);
-    const attackAlpha = 0.88;
+    final decayAlpha = (1.0 - params.decay.clamp(0.0, 0.96)).clamp(0.06, 0.65);
+    const attackAlpha = 0.90;
 
     double bassSum = 0, midSum = 0, highSum = 0;
     int bassN = 0, midN = 0, highN = 0;
@@ -123,25 +130,27 @@ class EffectRenderer {
     final rawMid = midN > 0 ? midSum / midN : audio.energy;
     final rawHigh = highN > 0 ? highSum / highN : audio.energy;
 
-    _smoothBass = _expFilter(_smoothBass, rawBass, 0.90, decayAlpha);
-    _smoothMid = _expFilter(_smoothMid, rawMid, 0.86, decayAlpha);
+    _smoothBass = _expFilter(_smoothBass, rawBass, 0.92, decayAlpha);
+    _smoothMid = _expFilter(_smoothMid, rawMid, 0.88, decayAlpha);
     _smoothHigh = _expFilter(_smoothHigh, rawHigh, 0.92, decayAlpha * 1.15);
-    _smoothEnergy = _expFilter(_smoothEnergy, audio.energy, 0.88, decayAlpha);
+    _smoothEnergy = _expFilter(_smoothEnergy, audio.energy, 0.90, decayAlpha);
     _smoothBeat = _expFilter(
       _smoothBeat,
       audio.beat,
-      0.95,
-      (decayAlpha * 0.85).clamp(0.04, 0.45),
+      0.96,
+      (decayAlpha * 0.9).clamp(0.08, 0.5),
     );
 
-    if (audio.beat > 0.55) {
-      _sparkFlash = math.min(1.0, _sparkFlash + audio.beat * 0.8);
+    // Peak-hold tracker with smooth gravity drop for Energy VU meter.
+    final meterTarget = math.max(_smoothBass * 1.15, _smoothEnergy).clamp(0.0, 1.0);
+    if (meterTarget >= _peakHold) {
+      _peakHold = meterTarget;
     } else {
-      _sparkFlash *= params.decay.clamp(0.5, 0.94);
+      _peakHold = math.max(0.0, _peakHold - dt * 0.65);
     }
 
     final gradient = LedFxGradients.byId(params.gradientId);
-    final master = (brightness.clamp(0, 255) / 255.0);
+    final master = brightness.clamp(0, 255) / 255.0;
 
     // 2. Render active effect into floating-point `_work` buffer (0..255).
     switch (mode) {
@@ -163,27 +172,19 @@ class EffectRenderer {
         break;
 
       case EffectMode.scroll:
-        _renderScroll(pixelCount, params);
+        _renderScroll(pixelCount, gradient, params, elapsedSeconds);
         break;
 
       case EffectMode.energy:
-        _renderEnergy(pixelCount, params);
+        _renderEnergy(pixelCount, gradient, params, elapsedSeconds);
         break;
 
       case EffectMode.wavelength:
-        _renderWavelength(pixelCount, gradient, params, elapsedSeconds);
-        break;
-
-      case EffectMode.power:
-        _renderPower(pixelCount, gradient, params, elapsedSeconds);
-        break;
-
-      case EffectMode.bars:
-        _renderBars(pixelCount, gradient, params, elapsedSeconds);
+        _renderSpectrum(pixelCount, gradient, params, elapsedSeconds);
         break;
 
       case EffectMode.beatPulse:
-        _renderBeatPulse(pixelCount, gradient, params, elapsedSeconds);
+        _renderPulse(pixelCount, gradient, params, elapsedSeconds);
         break;
 
       case EffectMode.fade:
@@ -191,20 +192,21 @@ class EffectRenderer {
         break;
     }
 
-    // 3. Apply LedFx signature Gaussian spatial blur (1–2 fast separable passes).
-    if (mode != EffectMode.off && params.blur > 0.1 && pixelCount >= 3) {
+    // 3. Apply gentle density-scaled Gaussian blur (keeps Pulse/Scroll silky).
+    if (mode != EffectMode.off &&
+        mode != EffectMode.wavelength &&
+        params.blur > 0.1 &&
+        pixelCount >= 3) {
       _gaussianBlur1D(pixelCount, params.blur.clamp(0.0, 3.0));
     }
 
-    // 4. Mirror symmetry if requested (for effects that render full length).
+    // 4. Mirror symmetry for full-length modes.
     if (params.mirror &&
-        (mode == EffectMode.wavelength ||
-            mode == EffectMode.bars ||
-            mode == EffectMode.fade)) {
+        (mode == EffectMode.wavelength || mode == EffectMode.fade)) {
       _applyMirror(pixelCount);
     }
 
-    // 5. Quantize float buffer with master brightness & precomputed Gamma LUT.
+    // 5. Quantize with master brightness & single gentle Gamma LUT.
     for (var i = 0; i < len; i++) {
       final idx = _work[i].round().clamp(0, 255);
       out[i] = (_gammaLut[idx] * master).round().clamp(0, 255);
@@ -213,15 +215,22 @@ class EffectRenderer {
     return out;
   }
 
-  /// Classic LedFx **Scroll**: injects Bass(R) / Mid(G) / High(B) at the origin
-  /// and scrolls smoothly outward with gentle decay.
-  void _renderScroll(int n, EffectParams params) {
+  /// **Scroll** (LedFx-inspired): rich gradient-colored waves shooting outward
+  /// from center on every beat, with crisp decay so kicks stay distinct and
+  /// never wash out to white.
+  void _renderScroll(
+    int n,
+    LedFxGradient gradient,
+    EffectParams params,
+    double t,
+  ) {
     final len = n * 3;
-    final fade = (0.90 + params.decay * 0.095).clamp(0.84, 0.99);
-    // Normalize scroll step to strip length (60 px reference) so WS2811 grouped
-    // strips and high-density WS2812 strips travel at the same visual speed.
+    // Much punchier decay (0.80..0.94) so consecutive beats have dark valleys.
+    final fade = (0.78 + params.decay * 0.15).clamp(0.76, 0.93);
     final lenScale = (n / 60.0).clamp(0.35, 3.0);
-    _scrollAccum += (0.45 + _smoothEnergy * 1.45) * params.speed * lenScale;
+    _scrollAccum += (0.55 + _smoothEnergy * 1.55 + _smoothBeat * 0.8) *
+        params.speed *
+        lenScale;
     final shift = _scrollAccum.floor();
     _scrollAccum -= shift;
 
@@ -243,6 +252,12 @@ class EffectRenderer {
           _scrollBuf[dst + 1] = _scrollBuf[src + 1] * fade;
           _scrollBuf[dst + 2] = _scrollBuf[src + 2] * fade;
         }
+        for (var i = math.max(0, half - step); i < math.min(n, half + step); i++) {
+          final dst = i * 3;
+          _scrollBuf[dst] *= fade;
+          _scrollBuf[dst + 1] *= fade;
+          _scrollBuf[dst + 2] *= fade;
+        }
       } else {
         for (var i = n - 1; i >= step; i--) {
           final dst = i * 3;
@@ -251,6 +266,12 @@ class EffectRenderer {
           _scrollBuf[dst + 1] = _scrollBuf[src + 1] * fade;
           _scrollBuf[dst + 2] = _scrollBuf[src + 2] * fade;
         }
+        for (var i = 0; i < math.min(n, step); i++) {
+          final dst = i * 3;
+          _scrollBuf[dst] *= fade;
+          _scrollBuf[dst + 1] *= fade;
+          _scrollBuf[dst + 2] *= fade;
+        }
       }
     } else {
       for (var i = 0; i < len; i++) {
@@ -258,176 +279,146 @@ class EffectRenderer {
       }
     }
 
-    // Punchy Bass -> Red/Orange, Mid -> Green/Cyan, High -> Blue/Magenta
-    final r = (_smoothBass * 255.0 * 1.25).clamp(0.0, 255.0);
-    final g = (_smoothMid * 255.0 * 1.15).clamp(0.0, 255.0);
-    final b = (_smoothHigh * 255.0 * 1.35).clamp(0.0, 255.0);
+    // Frequency selects color position on the user's gradient (zero white-out!):
+    // Bass -> start of gradient, Mids -> middle, Highs -> far end.
+    final total = _smoothBass + _smoothMid + _smoothHigh + 1e-4;
+    final freqPos =
+        (_smoothMid * 0.45 + _smoothHigh * 0.95) / total;
+    final gradPos = (freqPos * 0.8 + t * 0.12 * params.speed) % 1.0;
+
+    // Punchy intensity: quiet moments stay dark, beats explode bright.
+    final level = (_smoothEnergy * 0.55 + _smoothBass * 0.45 + _smoothBeat * 0.65)
+        .clamp(0.0, 1.0);
+    final intensity = level < 0.06 ? 0.0 : ((level - 0.06) / 0.94).clamp(0.0, 1.0);
+
+    final injectColor = Float32List(3);
+    gradient.sampleFloatInto(gradPos, intensity, injectColor, 0);
 
     if (params.mirror) {
       final center = n ~/ 2;
-      final inject = math.max(1, shift.clamp(1, 3));
+      final inject = math.max(1, shift.clamp(1, 2));
       for (var k = -inject; k <= inject; k++) {
         final idx = (center + k).clamp(0, n - 1) * 3;
-        _scrollBuf[idx] = math.max(_scrollBuf[idx], r);
-        _scrollBuf[idx + 1] = math.max(_scrollBuf[idx + 1], g);
-        _scrollBuf[idx + 2] = math.max(_scrollBuf[idx + 2], b);
+        _scrollBuf[idx] = math.max(_scrollBuf[idx], injectColor[0]);
+        _scrollBuf[idx + 1] = math.max(_scrollBuf[idx + 1], injectColor[1]);
+        _scrollBuf[idx + 2] = math.max(_scrollBuf[idx + 2], injectColor[2]);
       }
     } else {
-      final inject = math.max(1, shift.clamp(1, 3));
+      final inject = math.max(1, shift.clamp(1, 2));
       for (var i = 0; i < math.min(n, inject); i++) {
         final idx = i * 3;
-        _scrollBuf[idx] = r;
-        _scrollBuf[idx + 1] = g;
-        _scrollBuf[idx + 2] = b;
+        _scrollBuf[idx] = math.max(_scrollBuf[idx], injectColor[0]);
+        _scrollBuf[idx + 1] = math.max(_scrollBuf[idx + 1], injectColor[1]);
+        _scrollBuf[idx + 2] = math.max(_scrollBuf[idx + 2], injectColor[2]);
       }
     }
 
     _work.setAll(0, _scrollBuf);
   }
 
-  /// Classic LedFx **Energy**: overlapping RGB bass/mid/high bars expanding
-  /// smoothly from center (or left) and blended by Gaussian blur.
-  void _renderEnergy(int n, EffectParams params) {
+  /// **Energy** (VU / Power meter): dramatic center-out bass bar using the
+  /// active gradient (zero silence bleed, zero white-out) plus a glowing
+  /// peak-hold comet dot and crisp beat flash along the bar.
+  void _renderEnergy(
+    int n,
+    LedFxGradient gradient,
+    EffectParams params,
+    double t,
+  ) {
     final len = n * 3;
     _work.fillRange(0, len, 0);
 
-    final half = n / 2.0;
-    final bassLen = _smoothBass.clamp(0.0, 1.0) * (params.mirror ? half : n);
-    final midLen = _smoothMid.clamp(0.0, 1.0) * (params.mirror ? half : n);
-    final highLen = _smoothHigh.clamp(0.0, 1.0) * (params.mirror ? half : n);
+    final half = (n - 1) / 2.0;
+    final span = params.mirror ? half : (n - 1).toDouble();
+    final level = math.max(_smoothBass * 1.15, _smoothEnergy).clamp(0.0, 1.0);
+    if (level < 0.05 && _peakHold < 0.06) return;
+
+    final reach = ((level - 0.05) / 0.95).clamp(0.0, 1.0) * span;
+    final peakPos = ((_peakHold - 0.05) / 0.95).clamp(0.0, 1.0) * span;
+    final beatBoost = (0.85 + _smoothBeat * 0.25).clamp(0.85, 1.10);
 
     for (var i = 0; i < n; i++) {
-      final dist = params.mirror ? (i + 0.5 - half).abs() : i.toDouble();
+      final dist = params.mirror ? (i - half).abs() : i.toDouble();
       final o = i * 3;
-      final r = (1.0 - (dist - bassLen).clamp(0.0, 2.0) / 2.0);
-      final g = (1.0 - (dist - midLen).clamp(0.0, 2.0) / 2.0);
-      final b = (1.0 - (dist - highLen).clamp(0.0, 2.0) / 2.0);
-      _work[o] = (dist <= bassLen ? 255.0 : 255.0 * r);
-      _work[o + 1] = (dist <= midLen ? 255.0 : 255.0 * g);
-      _work[o + 2] = (dist <= highLen ? 255.0 : 255.0 * b);
+      if (dist <= reach && reach > 0.2) {
+        final norm = span <= 0 ? 0.0 : dist / span;
+        // Soft feather on the tip only when the bar is actually lit.
+        final edge = ((reach - dist) / 1.5).clamp(0.0, 1.0);
+        final brightness = (edge * beatBoost).clamp(0.0, 1.0);
+        gradient.sampleFloatInto(
+          norm * 0.85 + t * 0.08 * params.speed,
+          brightness,
+          _work,
+          o,
+        );
+      }
+      // Crisp glowing peak-hold dot.
+      if (_peakHold > 0.08 && (dist - peakPos).abs() < 0.9) {
+        final peakNorm = span <= 0 ? 0.0 : peakPos / span;
+        final dot = Float32List(3);
+        gradient.sampleFloatInto(peakNorm * 0.85 + 0.15, 1.0, dot, 0);
+        _work[o] = math.min(255.0, math.max(_work[o], dot[0] * 1.15));
+        _work[o + 1] = math.min(255.0, math.max(_work[o + 1], dot[1] * 1.15));
+        _work[o + 2] = math.min(255.0, math.max(_work[o + 2], dot[2] * 1.15));
+      }
     }
   }
 
-  /// Classic LedFx **Wavelength**: mel-spectrum intensity directly modulates
-  /// a drifting perceptual multi-stop gradient.
-  void _renderWavelength(
+  /// **Spectrum** (equalizer gradient): high-contrast bass → mid → high
+  /// frequency mapping across the active gradient, with proper brightness and
+  /// noise-floor cut so quiet passages drop cleanly dark.
+  void _renderSpectrum(
     int n,
     LedFxGradient gradient,
     EffectParams params,
     double t,
   ) {
     final bCount = _smoothBands.length;
+    if (bCount == 0) {
+      _work.fillRange(0, n * 3, 0);
+      return;
+    }
+
     for (var i = 0; i < n; i++) {
       final norm = n <= 1 ? 0.0 : i / (n - 1);
       final fIdx = norm * math.max(0, bCount - 1);
-      final lo = fIdx.floor().clamp(0, math.max(0, bCount - 1)).toInt();
-      final hi = (lo + 1).clamp(0, math.max(0, bCount - 1)).toInt();
+      final lo = fIdx.floor().clamp(0, bCount - 1).toInt();
+      final hi = (lo + 1).clamp(0, bCount - 1).toInt();
       final frac = fIdx - lo;
-      final level = bCount == 0
-          ? 0.0
-          : (_smoothBands[lo] * (1.0 - frac) + _smoothBands[hi] * frac);
+      final raw = _smoothBands[lo] * (1.0 - frac) + _smoothBands[hi] * frac;
 
-      final gradPos = norm + t * 0.08 * params.speed;
-      gradient.sampleFloatInto(
-        gradPos,
-        math.pow(level.clamp(0.0, 1.0), 1.15).toDouble(),
-        _work,
-        i * 3,
-      );
+      // Cut low room noise, boost musical contrast without double-gamma crush.
+      final level = raw < 0.07 ? 0.0 : ((raw - 0.07) / 0.72).clamp(0.0, 1.0);
+      final gradPos = (norm * 0.9 + t * 0.07 * params.speed) % 1.0;
+      gradient.sampleFloatInto(gradPos, level, _work, i * 3);
     }
   }
 
-  /// Classic LedFx **Power**: energetic gradient bar expanding with bass/energy
-  /// plus bright white transient sparks on beats.
-  void _renderPower(
+  /// **Pulse**: whole-strip beat flash — the entire strip punches bright
+  /// together on every kick and breathes smoothly down between beats (zero
+  /// silence bleed, full gradient color).
+  void _renderPulse(
     int n,
     LedFxGradient gradient,
     EffectParams params,
     double t,
   ) {
-    final len = n * 3;
-    _work.fillRange(0, len, 0);
-    final half = n / 2.0;
-    final power = math.max(_smoothEnergy, _smoothBass * 1.1).clamp(0.0, 1.0);
-    final reach = power * (params.mirror ? half : n);
-
-    for (var i = 0; i < n; i++) {
-      final dist = params.mirror ? (i + 0.5 - half).abs() : i.toDouble();
-      final o = i * 3;
-      if (dist <= reach) {
-        final norm = (params.mirror ? half : n) <= 0
-            ? 0.0
-            : dist / (params.mirror ? half : n);
-        gradient.sampleFloatInto(
-          norm * 0.8 + t * 0.1 * params.speed,
-          0.95,
-          _work,
-          o,
-        );
-      }
+    final level = (_smoothBeat * 0.85 + _smoothBass * 0.35 + _smoothEnergy * 0.15)
+        .clamp(0.0, 1.0);
+    if (level < 0.06) {
+      _work.fillRange(0, n * 3, 0);
+      return;
     }
-
-    // Add hot white beat sparks scaled gently with strip pixel count so short
-    // WS2811 grouped strips don't flash oversized blocks.
-    if (_sparkFlash > 0.25 && n > 6) {
-      final sparkCount =
-          ((n / 60.0) * (1 + (_sparkFlash * 3))).round().clamp(1, 8);
-      final sparkScale = n < 30 ? 0.65 : 1.0;
-      for (var s = 0; s < sparkCount; s++) {
-        final pos = _rng.nextInt(n);
-        final o = pos * 3;
-        final intensity = _sparkFlash * 255.0 * sparkScale;
-        _work[o] = math.min(255.0, _work[o] + intensity);
-        _work[o + 1] = math.min(255.0, _work[o + 1] + intensity);
-        _work[o + 2] = math.min(255.0, _work[o + 2] + intensity);
-      }
-    }
-  }
-
-  /// Classic LedFx **Bars**: crisp segmented equalizer blocks colored by the
-  /// active gradient. Adapts band count automatically for short WS2811 strips.
-  void _renderBars(
-    int n,
-    LedFxGradient gradient,
-    EffectParams params,
-    double t,
-  ) {
-    final fullBands = math.max(1, _smoothBands.length);
-    final visibleBands = n < 32 ? math.max(1, math.min(fullBands, n ~/ 2)) : fullBands;
-    final useGapMask = n >= 32;
-    for (var i = 0; i < n; i++) {
-      final norm = n <= 1 ? 0.0 : i / (n - 1);
-      final visBand = (norm * visibleBands).floor().clamp(0, visibleBands - 1);
-      final srcBand =
-          ((visBand * fullBands) ~/ visibleBands).clamp(0, fullBands - 1);
-      final level = _smoothBands.isEmpty ? 0.0 : _smoothBands[srcBand];
-      final localPos = (norm * visibleBands) - visBand;
-      final gapMask =
-          (!useGapMask || (localPos > 0.12 && localPos < 0.88)) ? 1.0 : 0.15;
-      gradient.sampleFloatInto(
-        norm + t * 0.06 * params.speed,
-        level * gapMask,
-        _work,
-        i * 3,
-      );
-    }
-  }
-
-  /// Crisp **Beat Pulse**: radial beat flash with silky exponential decay.
-  void _renderBeatPulse(
-    int n,
-    LedFxGradient gradient,
-    EffectParams params,
-    double t,
-  ) {
-    final pulse = (0.12 + _smoothBeat * 0.88).clamp(0.0, 1.0);
+    final pulse = ((level - 0.06) / 0.94).clamp(0.0, 1.0);
     final center = (n - 1) / 2.0;
     for (var i = 0; i < n; i++) {
       final dist = center <= 0 ? 0.0 : (i - center).abs() / center;
-      final wave = (1.0 - dist * (0.75 - _smoothEnergy * 0.55)).clamp(0.0, 1.0);
+      // Gentle center-weighted brightness lift so the whole strip flashes
+      // as one cohesive wash instead of a traveling wave.
+      final glow = (0.72 + (1.0 - dist) * 0.28) * pulse;
       gradient.sampleFloatInto(
-        dist * 0.6 + t * 0.12 * params.speed,
-        pulse * wave,
+        dist * 0.45 + t * 0.12 * params.speed,
+        glow.clamp(0.0, 1.0),
         _work,
         i * 3,
       );

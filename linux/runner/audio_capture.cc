@@ -207,12 +207,11 @@ gpointer audio_worker(gpointer data) {
 
       double rms = std::sqrt(sum_sq / kFftSize);
       double energy = std::clamp(rms * 4.5, 0.0, 1.0);
-      double onset = std::clamp((energy - prev_energy) * 4.0, 0.0, 1.0);
-      prev_energy = prev_energy * 0.65 + energy * 0.35;
 
       fft_inplace(re, im, kFftSize);
 
       const int half = kFftSize / 2;
+      double bass_sum = 0.0;
       for (int b = 0; b < kBandCount; ++b) {
         int start_bin = (b * b * half) / (kBandCount * kBandCount) + 1;
         int end_bin = std::min(
@@ -228,8 +227,14 @@ gpointer audio_worker(gpointer data) {
         }
         double avg = count > 0 ? mag_sum / count : 0.0;
         double v = std::clamp(avg * 0.22, 0.0, 1.0);
+        if (b < 4) bass_sum += v;
         if (v > peak_bands[b]) peak_bands[b] = v;
       }
+      // Bass-band spectral flux detects kick drums cleanly even during loud
+      // choruses with vocals/pads.
+      double bass_energy = bass_sum / 4.0;
+      double onset = std::clamp((bass_energy - prev_energy) * 4.5, 0.0, 1.0);
+      prev_energy = prev_energy * 0.62 + bass_energy * 0.38;
       if (energy > peak_energy) peak_energy = energy;
       if (onset > peak_onset) peak_onset = onset;
 

@@ -357,8 +357,10 @@ class EffectsScreen extends StatelessWidget {
 
                     // Gradient picker (for gradient-driven effects)
                     if (activeMode == EffectMode.wavelength ||
-                        activeMode == EffectMode.power ||
-                        activeMode == EffectMode.bars ||
+                        activeMode == EffectMode.scroll ||
+                        activeMode == EffectMode.energy ||
+                        activeMode == EffectMode.wavelength ||
+                        activeMode == EffectMode.beatPulse ||
                         activeMode == EffectMode.beatPulse ||
                         activeMode == EffectMode.fade) ...[
                       Text(
