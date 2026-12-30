@@ -25,7 +25,7 @@
 
     <article>
       <h1>Privacy Policy</h1>
-      <p class="meta">App: <strong>Lumis</strong> (<code>uk.encrustace.lumis</code>) · Effective date: December 28, 2026</p>
+      <p class="meta">App: <strong>Lumis</strong> (<code>uk.encrustace.lumis</code>) · Effective date: December 30, 2026</p>
 
       <p>
         Lumis is an open-source, offline-first lighting controller designed to run entirely on your
@@ -54,9 +54,9 @@
       <p>
         Permissions such as <code>INTERNET</code>, <code>ACCESS_NETWORK_STATE</code>,
         <code>ACCESS_WIFI_STATE</code>, and <code>CHANGE_WIFI_MULTICAST_STATE</code> are used
-        exclusively to discover and control lighting hardware on your local Wi-Fi network (WLED,
-        WiZ, ESPHome) and, when configured by you, to toggle Monitor Sync on your Linux desktop over
-        the same LAN.
+        exclusively to discover and stream DDP effects to WLED and ESPHome LED strips on your
+        local Wi-Fi network and, when paired by you, to sync configuration and control Monitor Sync
+        on your Linux desktop over the same LAN.
       </p>
 
       <h2>4. Foreground Service &amp; Notifications (<code>POST_NOTIFICATIONS</code>)</h2>
@@ -94,9 +94,11 @@
 
       <h2>7. Local Storage &amp; Backups</h2>
       <p>
-        Your rooms, devices, scenes, effect settings, paired device tokens, and Monitor Sync
-        preferences are stored solely on your device. If you choose to export a JSON backup, sharing
-        or storing that file is completely under your control.
+        Your devices, effect settings, paired device tokens, and Monitor Sync preferences are stored
+        solely on your device (and synced automatically only between your own PIN-paired devices on
+        your local LAN). When you save or import a <code>.json</code> backup file on Android, Lumis
+        uses Android's Storage Access Framework (no storage permissions required) so you stay in full
+        control of the file.
       </p>
 
       <h2>8. Children's Privacy</h2>

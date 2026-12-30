@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Lumis — Local-First Lighting &amp; Sync</title>
-  <meta name="description" content="Local-first lighting controller, audio-reactive LED streamer, and native Wayland monitor backlight sync for Linux and Android." />
+  <meta name="description" content="Focused Home Assistant companion for WLED & ESPHome DDP: audio-reactive LED streaming, native Wayland monitor backlight sync, and PIN-paired Linux desktop remote." />
   <link rel="icon" type="image/png" href="logo.png" />
   <link rel="stylesheet" href="style.css" />
 </head>
@@ -28,8 +28,9 @@
       <img src="logo.png" alt="Lumis logo" />
       <h1>Lumis</h1>
       <p>
-        Local-first lighting controller, LedFx-grade audio-reactive LED streamer,
-        and native Wayland monitor backlight sync for Linux and Android.
+        Focused Home Assistant companion for WLED &amp; ESPHome DDP:
+        audio-reactive LED streaming, native Wayland monitor backlight sync,
+        and a PIN-paired Linux desktop remote.
       </p>
       <div class="cta-row">
         <a class="btn primary" href="https://play.google.com/store/apps/details?id=uk.encrustace.lumis">Get it on Google Play</a>
@@ -38,109 +39,68 @@
       </div>
     </section>
 
-    <img class="banner-img" src="images/feature-graphic-1024x500.png" alt="Lumis — Local-first WLED, WiZ and ESPHome control" />
-
-    <h2 class="section-title">Linux Desktop (Wayland / PipeWire)</h2>
-    <p class="section-sub">Follows your GNOME/KDE light &amp; dark theme and accent color live. Click any screenshot to open full size.</p>
-    <section class="gallery-desktop">
-      <figure class="shot featured">
-        <a href="images/effects-4.png" target="_blank" rel="noopener">
-          <img src="images/effects-4.png" alt="Live multi-zone Monitor Backlight Sync running on Linux Wayland" loading="lazy" />
-        </a>
-        <figcaption><strong>Live Monitor Backlight Sync</strong> — 3 synced WLED strips (perimeter, side wall, ambient) driven natively over PipeWire with real-time previews.</figcaption>
-      </figure>
-      <figure class="shot">
-        <a href="images/rooms.png" target="_blank" rel="noopener">
-          <img src="images/rooms.png" alt="Rooms view controlling WLED strips directly over LAN" loading="lazy" />
-        </a>
-        <figcaption><strong>Rooms &amp; Direct LAN Control</strong> — quick brightness, color swatches, RTT badge, and live WLED effects.</figcaption>
-      </figure>
-      <figure class="shot">
-        <a href="images/effects-2.png" target="_blank" rel="noopener">
-          <img src="images/effects-2.png" alt="Perimeter LED counts and sync tuning sliders" loading="lazy" />
-        </a>
-        <figcaption><strong>Perimeter &amp; Sync Tuning</strong> — per-edge counts, auto black-bar crop, saturation, gamma, and WLED release on stop.</figcaption>
-      </figure>
-      <figure class="shot">
-        <a href="images/effects-3.png" target="_blank" rel="noopener">
-          <img src="images/effects-3.png" alt="Audio-reactive Auto Boost AGC and target strip toggles" loading="lazy" />
-        </a>
-        <figcaption><strong>Audio-Reactive Tuning &amp; AGC</strong> — Auto Boost, noise gate, trail/speed sliders, and per-device DDP toggles.</figcaption>
-      </figure>
-      <figure class="shot">
-        <a href="images/system.png" target="_blank" rel="noopener">
-          <img src="images/system.png" alt="System hub with quick actions, telemetry, and device health" loading="lazy" />
-        </a>
-        <figcaption><strong>System Hub</strong> — All On/Off, UDP refresh, live FPS/packet telemetry, device health, and JSON backup.</figcaption>
-      </figure>
-      <figure class="shot">
-        <a href="images/scan-devices.png" target="_blank" rel="noopener">
-          <img src="images/scan-devices.png" alt="Scan Local Network dialog" loading="lazy" />
-        </a>
-        <figcaption><strong>LAN Auto-Discovery</strong> — finds WLED strips and WiZ bulbs with zero cloud or account needed.</figcaption>
-      </figure>
-      <figure class="shot">
-        <a href="images/add-device.png" target="_blank" rel="noopener">
-          <img src="images/add-device.png" alt="Add Device dialog for WLED, WiZ, and ESPHome" loading="lazy" />
-        </a>
-        <figcaption><strong>Add / Edit Device</strong> — configure WLED, WiZ, or ESPHome manually with custom pixel counts and DDP.</figcaption>
-      </figure>
-    </section>
+    <img class="banner-img" src="images/feature-graphic-1024x500.png" alt="Lumis — WLED &amp; ESPHome DDP sync and Linux desktop remote" />
 
     <h2 class="section-title">Android App</h2>
-    <p class="section-sub">Material You theming, adaptive &amp; monochrome launcher icons, live mic FFT effects with lock-screen controls, single dynamic sync/media notification, and desktop Monitor Sync remote.</p>
+    <p class="section-sub">Focused 3-tab Home Assistant companion: Material You theming, live mic FFT effects with Stop lock-screen controls, Desktop Monitor Sync remote, and PIN-paired Linux Remote.</p>
     <section class="gallery-mobile">
       <figure class="shot">
-        <a href="images/screenshot-1-rooms.png" target="_blank" rel="noopener">
-          <img src="images/screenshot-1-rooms.png" alt="Lumis Android Rooms view" loading="lazy" />
+        <a href="images/android-effects-audio.jpeg" target="_blank" rel="noopener">
+          <img src="images/android-effects-audio.jpeg" alt="Lumis Android Audio-Reactive Effects" loading="lazy" />
         </a>
-        <figcaption><strong>Rooms</strong></figcaption>
+        <figcaption><strong>Effects (Audio)</strong></figcaption>
       </figure>
       <figure class="shot">
-        <a href="images/screenshot-2-effects.png" target="_blank" rel="noopener">
-          <img src="images/screenshot-2-effects.png" alt="Lumis Android Music-Reactive Effects view" loading="lazy" />
+        <a href="images/android-effects-live.jpeg" target="_blank" rel="noopener">
+          <img src="images/android-effects-live.jpeg" alt="Lumis Android Live DDP Streaming" loading="lazy" />
         </a>
-        <figcaption><strong>Music-Reactive</strong></figcaption>
+        <figcaption><strong>Live DDP Stream</strong></figcaption>
       </figure>
       <figure class="shot">
-        <a href="images/screenshot-3-monitor-sync.png" target="_blank" rel="noopener">
-          <img src="images/screenshot-3-monitor-sync.png" alt="Lumis Android Monitor Sync remote toggle" loading="lazy" />
+        <a href="images/android-monitor-sync.jpeg" target="_blank" rel="noopener">
+          <img src="images/android-monitor-sync.jpeg" alt="Lumis Android Monitor Sync Remote" loading="lazy" />
         </a>
-        <figcaption><strong>Sync Remote</strong></figcaption>
+        <figcaption><strong>Monitor Sync</strong></figcaption>
       </figure>
       <figure class="shot">
-        <a href="images/screenshot-4-system.png" target="_blank" rel="noopener">
-          <img src="images/screenshot-4-system.png" alt="Lumis Android System hub" loading="lazy" />
+        <a href="images/android-remote.jpeg" target="_blank" rel="noopener">
+          <img src="images/android-remote.jpeg" alt="Lumis Android Desktop Remote" loading="lazy" />
         </a>
-        <figcaption><strong>System Hub</strong></figcaption>
+        <figcaption><strong>Desktop Remote</strong></figcaption>
+      </figure>
+      <figure class="shot">
+        <a href="images/android-system.jpeg" target="_blank" rel="noopener">
+          <img src="images/android-system.jpeg" alt="Lumis Android System & Devices" loading="lazy" />
+        </a>
+        <figcaption><strong>System &amp; Devices</strong></figcaption>
       </figure>
     </section>
 
     <h2 class="section-title">Why Lumis?</h2>
     <section class="grid">
       <div class="card">
-        <h3>Direct LAN Control</h3>
-        <p>Control WLED (HTTP + DDP v1), WiZ (UDP 38899), and ESPHome directly over your local Wi-Fi with zero cloud or account required.</p>
+        <h3>Focused 3-Tab Companion</h3>
+        <p>Built as a lean Home Assistant companion: <strong>Effects</strong>, <strong>Remote</strong>, and <strong>System</strong>. Scan, add, and edit WLED and ESPHome DDP strips right inside System.</p>
       </div>
       <div class="card">
-        <h3>Audio &amp; Video Tabs</h3>
-        <p>Separate persisted Audio and Video tabs with smart Video Sync priority so both can run on different strips without ever conflicting.</p>
+        <h3>4 Distinct Audio Effects</h3>
+        <p><em>Scroll</em>, <em>Energy</em>, <em>Spectrum</em>, and <em>Pulse</em> with bass-band spectral flux beat detection, Auto Boost (AGC), zero silence bleed, and zero white-out.</p>
       </div>
       <div class="card">
         <h3>Wayland Monitor Sync</h3>
-        <p>Native C++ PipeWire capture with Ambilight-style Subtle/Moderate/High/Intense presets, 30 FPS cap, anti-flicker smoothing, and a dynamic multi-zone preview.</p>
+        <p>Native C++ PipeWire capture with Ambilight-style Subtle/Moderate/High/Intense presets, 30 FPS cap, anti-flicker smoothing, and automatic live IP syncing.</p>
       </div>
       <div class="card">
         <h3>Full Phone Remote Sync</h3>
-        <p>Configure every desktop Monitor Sync setting right from Android with instant two-way live sync over LAN SSE — zero polling.</p>
+        <p>Configure desktop Monitor Sync from Android and keep devices &amp; settings automatically in sync across paired phones over local LAN SSE — zero polling.</p>
       </div>
       <div class="card">
         <h3>Desktop Remote Companion</h3>
-        <p>6-digit PIN-paired multi-phone access for two-way clipboard sharing, scoped file transfers, trackpad cursor control, live virtual keyboard, volume/mute, and live PC media controls (track title, artist &amp; instant play/pause sync).</p>
+        <p>6-digit PIN-paired multi-phone access for two-way clipboard sharing, scoped file transfers, trackpad cursor control, live virtual keyboard, volume/mute, and live PC media controls.</p>
       </div>
       <div class="card">
         <h3>Local-First &amp; Private</h3>
-        <p>No ads, no analytics, no accounts. Follows GNOME/KDE and Material You themes live, with density-aware LED smoothing, validated JSON export/import, and an optional GNOME Quick Settings extension.</p>
+        <p>No ads, no analytics, no accounts. Native <code>.json</code> file backup/restore with zero storage permissions, live GNOME/KDE &amp; Material You theming, and an optional GNOME Quick Settings extension.</p>
       </div>
     </section>
 

@@ -5,7 +5,7 @@
 <h1 align="center">Lumis</h1>
 
 <p align="center">
-  <strong>Local-first lighting controller, audio-reactive LED streamer, and native Wayland monitor backlight sync for Linux and Android.</strong>
+  <strong>Focused Home Assistant companion for WLED &amp; ESPHome DDP: audio-reactive LED streaming, native Wayland monitor backlight sync, and PIN-paired Linux desktop remote.</strong>
 </p>
 
 <p align="center">
@@ -28,46 +28,31 @@
 ---
 
 <p align="center">
-  <img src="docs/images/feature-graphic-1024x500.png" width="100%" alt="Lumis — Local-first WLED, WiZ & ESPHome control" />
+  <img src="docs/images/feature-graphic-1024x500.png" width="100%" alt="Lumis — WLED & ESPHome DDP sync and Linux desktop remote" />
 </p>
 
-Lumis gives you direct LAN control over **WLED**, **WiZ**, and **ESPHome** lights with **zero cloud, account, or Home Assistant dependency**. It acts both as a real-time LED streaming engine (replacing Python scripts and heavy web UIs) and an instant offline fallback controller when your homelab is down.
+Lumis is a lean, local-first **Home Assistant companion** focused on what HA doesn't do well: **real-time DDP LED streaming**, **audio-reactive effects**, **native Wayland monitor backlight sync**, and a **PIN-paired Linux desktop remote** — with zero cloud, zero accounts, and zero ads.
 
 ## Screenshots
 
-### Linux Desktop (Wayland / PipeWire)
-| Live Monitor Backlight Sync | Rooms & Direct LAN Control |
-| :---: | :---: |
-| <img src="docs/images/effects-4.png" alt="Live Monitor Backlight Sync" /> | <img src="docs/images/rooms.png" alt="Rooms view" /> |
-| **Perimeter & Sync Tuning** | **Audio-Reactive & Auto Boost (AGC)** |
-| <img src="docs/images/effects-2.png" alt="Sync tuning" /> | <img src="docs/images/effects-3.png" alt="Audio gain & targets" /> |
-| **System Hub & Telemetry** | **LAN Auto-Discovery** |
-| <img src="docs/images/system.png" alt="System hub" /> | <img src="docs/images/scan-devices.png" alt="Scan LAN" /> |
-
-### Android
-| Rooms | Music-Reactive | Sync Remote | System Hub |
-| :---: | :---: | :---: | :---: |
-| <img src="docs/images/screenshot-1-rooms.png" alt="Android Rooms" /> | <img src="docs/images/screenshot-2-effects.png" alt="Android Effects" /> | <img src="docs/images/screenshot-3-monitor-sync.png" alt="Android Monitor Sync Remote" /> | <img src="docs/images/screenshot-4-system.png" alt="Android System Hub" /> |
+### Android (3-Tab Home Assistant Companion)
+| Effects (Audio) | Effects (Live DDP) | Monitor Sync | Remote | System |
+| :---: | :---: | :---: | :---: | :---: |
+| <img src="docs/images/android-effects-audio.jpeg" alt="Audio-Reactive Effects" /> | <img src="docs/images/android-effects-live.jpeg" alt="Live DDP Streaming at 30.7 FPS" /> | <img src="docs/images/android-monitor-sync.jpeg" alt="Desktop Monitor Sync Remote" /> | <img src="docs/images/android-remote.jpeg" alt="Desktop Remote Trackpad & Media" /> | <img src="docs/images/android-system.jpeg" alt="System & Devices" /> |
 
 ## Features
 
-### Direct LAN Control
-- **WLED** — HTTP `/json/state` (power, brightness, RGB/CCT, live `/json/effects` list) and real-time UDP/DDP v1 streaming (`:4048`).
-- **WiZ** — Direct local UDP `:38899` (`getPilot` / `setPilot`), built-in 32-scene catalog, short timeouts, and per-device concurrency limiting.
-- **ESPHome** — Optional local HTTP `web_server` fallback (requires `web_server:` enabled in ESPHome YAML).
-- **LAN Discovery** — WiZ UDP broadcast scanning and bounded-concurrency HTTP probing for WLED (`/json/info`) and ESPHome (`web_server:` on port `80`), deduplicated by IP and MAC.
-
-### Lights & Local-First Backup
-- Clean **Lights** tab with room chips, compact room power/menu bar, live device names across Monitor Sync, and `⋮ → Move to room…`.
-- Create, rename, and delete rooms; add, edit, and remove lights.
-- Live status probed on launch, resume, tab switch, and pull-to-refresh (zero background polling timers).
-- Atomic local JSON persistence (`filesDir` on Android, `$XDG_DATA_HOME/lumis/` on Linux).
-- Full **JSON Export / Import** (`Merge` or `Replace all`) covering rooms, devices, scenes, effect tuning, and Monitor Sync configs — with strict atomic validation before committing.
+### Device Management & Local-First Backup
+- **3-tab focused layout:** **Effects** (`Audio` | `Video`) · **Remote** · **System**.
+- **System → Devices:** Scan LAN for **WLED** (`/json/info`) and **ESPHome** (`web_server:`), add/edit manually (IP, pixel count, DDP toggle), check reachability/RTT, and delete with confirmation.
+- **Automatic ESPHome REST path discovery:** manually added ESPHome nodes auto-resolve their `light/<slug>` path from `/events`.
+- **Automatic two-way paired LAN sync:** rooms, device names, IPs, pixel counts, and live power/brightness/color sync instantly between paired desktop and Android peers over `:41881/api/remote/events` SSE (zero polling).
+- **Native JSON Backup & Restore:** **Save file** (`lumis-backup.json`) and **Choose file** (using Android's Storage Access Framework with zero storage permissions and native GTK dialogs on Linux) plus Copy/Paste — strictly `devices`, `effectSettings`, and `monitorSync`.
 
 ### Audio & Video Effects (Persisted Split Tabs + Isolated Engines)
 - **Effects** is split into persisted **Audio** and **Video** tabs (remembers your last tab) with automatic **Video Sync priority** so Audio pauses cleanly on any strip actively driven by Video Sync.
 - All audio frame pacing, effect math, smoothing, and UDP packetization run in a dedicated Dart `Isolate` (never on the UI thread).
-- **Music-Reactive:** `Scroll`, `Energy`, `Wavelength`, `Power`, `Bars`, `Beat Pulse` — with **Auto Boost (AGC)**, **Manual Boost**, **Noise Gate**, asymmetric attack/release filters, density-aware separable Gaussian blur (smooth across WS2811 grouped strips and high-density WS2812 strips), and **Reset defaults**.
+- **4 Distinct Music-Reactive Effects:** `Scroll` (traveling gradient waves), `Energy` (center-out VU bass meter with peak-hold dot), `Spectrum` (high-contrast bass → mid → high equalizer gradient), and `Pulse` (whole-strip cohesive beat flash) — powered by **bass-band spectral flux** beat detection, **Auto Boost (AGC)**, **Manual Boost**, **Noise Gate**, gentle `1.12` Gamma LUT, zero silence bleed, zero white-out, and **Reset defaults**.
 - **Plain / Ambient:** `Gradient Fade`, `Single Color`, `Off` (microphone stays off).
 - Precomputed 256-entry gradient LUTs: `Blade`, `Rainbow`, `Fire / Rust`, `Dancefloor`, `Plasma`, `Sunset`, `Ocean`, `Jungle`, `Viridis`.
 - **Android & Linux Live Mic:** Raw `AudioSource.UNPROCESSED` 256-pt FFT on Android (30 ms peak-hold) with a foreground service (`LumisStreamService` with **Stop** action) for lock-screen streaming, plus native GStreamer mic capture on Linux (auto-disabled when no mic is detected).
@@ -97,11 +82,10 @@ Lumis gives you direct LAN control over **WLED**, **WiZ**, and **ESPHome** light
 
 ## Supported Protocols
 
-| Protocol | Control | Real-Time Streaming | Discovery |
+| Protocol | Real-Time Streaming | Status / Control | Discovery |
 | --- | --- | --- | --- |
-| **WLED** | HTTP `/json/state` | UDP/DDP v1 (`:4048`) | HTTP `/json/info` scan |
-| **WiZ** | UDP JSON (`:38899`) | Throttled UDP (`~8 Hz`) | UDP broadcast |
-| **ESPHome** | HTTP `web_server` | — | HTTP scan (`web_server:` required) |
+| **WLED** | UDP/DDP v1 (`:4048`, RGB/RGBW) | HTTP `/json/state` & `/json/effects` | HTTP `/json/info` scan |
+| **ESPHome** | UDP/DDP v1 (`:4048`, RGB, max ~480 LEDs) | HTTP `web_server` (`light/<slug>`) | HTTP scan (`web_server:` required) |
 
 ## Installation
 
