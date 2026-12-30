@@ -149,7 +149,7 @@ class EffectRenderer {
       _peakHold = math.max(0.0, _peakHold - dt * 0.65);
     }
 
-    final gradient = LedFxGradients.byId(params.gradientId);
+    final gradient = LumisGradients.byId(params.gradientId);
     final master = brightness.clamp(0, 255) / 255.0;
 
     // 2. Render active effect into floating-point `_work` buffer (0..255).
@@ -215,12 +215,12 @@ class EffectRenderer {
     return out;
   }
 
-  /// **Scroll** (LedFx-inspired): rich gradient-colored waves shooting outward
+  /// **Scroll**: rich gradient-colored waves shooting outward
   /// from center on every beat, with crisp decay so kicks stay distinct and
   /// never wash out to white.
   void _renderScroll(
     int n,
-    LedFxGradient gradient,
+    LumisGradient gradient,
     EffectParams params,
     double t,
   ) {
@@ -321,7 +321,7 @@ class EffectRenderer {
   /// peak-hold comet dot and crisp beat flash along the bar.
   void _renderEnergy(
     int n,
-    LedFxGradient gradient,
+    LumisGradient gradient,
     EffectParams params,
     double t,
   ) {
@@ -369,7 +369,7 @@ class EffectRenderer {
   /// noise-floor cut so quiet passages drop cleanly dark.
   void _renderSpectrum(
     int n,
-    LedFxGradient gradient,
+    LumisGradient gradient,
     EffectParams params,
     double t,
   ) {
@@ -399,7 +399,7 @@ class EffectRenderer {
   /// silence bleed, full gradient color).
   void _renderPulse(
     int n,
-    LedFxGradient gradient,
+    LumisGradient gradient,
     EffectParams params,
     double t,
   ) {
@@ -428,7 +428,7 @@ class EffectRenderer {
   /// Smoothly drifting **Gradient Fade** (pure ambient, zero audio reaction).
   void _renderFade(
     int n,
-    LedFxGradient gradient,
+    LumisGradient gradient,
     EffectParams params,
     double t,
   ) {

@@ -24,7 +24,7 @@ class DdpPacket {
   static const int headerSize = 10;
 
   /// Maximum RGB bytes per UDP datagram to avoid IP fragmentation on Wi-Fi MTU 1500.
-  /// 480 pixels * 3 bytes = 1440 bytes (standard WLED/LedFx DDP chunk size).
+  /// 480 pixels * 3 bytes = 1440 bytes (standard DDP chunk size).
   static const int maxPayloadBytes = 1440;
 
   static const int version1Flag = 0x40; // 0100_0000

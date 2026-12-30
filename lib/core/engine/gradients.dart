@@ -4,8 +4,8 @@ import '../models/color.dart';
 
 /// Multi-stop perceptual gradient with a precomputed 256-entry RGB8 lookup table
 /// for zero-allocation sampling inside the DSP Isolate at 60+ FPS.
-class LedFxGradient {
-  LedFxGradient({
+class LumisGradient {
+  LumisGradient({
     required this.id,
     required this.name,
     required this.stops,
@@ -65,12 +65,12 @@ class LedFxGradient {
   }
 }
 
-/// Signature LedFx-inspired multi-stop gradient catalog.
-class LedFxGradients {
-  LedFxGradients._();
+/// Multi-stop perceptual gradient catalog for Lumis effects.
+class LumisGradients {
+  LumisGradients._();
 
-  static final List<LedFxGradient> all = [
-    LedFxGradient(
+  static final List<LumisGradient> all = [
+    LumisGradient(
       id: 'blade',
       name: 'Blade',
       stops: const [
@@ -80,7 +80,7 @@ class LedFxGradients {
         RgbColor(0, 255, 190),
       ],
     ),
-    LedFxGradient(
+    LumisGradient(
       id: 'rainbow',
       name: 'Rainbow',
       stops: const [
@@ -93,7 +93,7 @@ class LedFxGradients {
         RgbColor(255, 0, 120),
       ],
     ),
-    LedFxGradient(
+    LumisGradient(
       id: 'rust',
       name: 'Fire / Rust',
       stops: const [
@@ -103,7 +103,7 @@ class LedFxGradients {
         RgbColor(255, 240, 120),
       ],
     ),
-    LedFxGradient(
+    LumisGradient(
       id: 'dancefloor',
       name: 'Dancefloor',
       stops: const [
@@ -113,7 +113,7 @@ class LedFxGradients {
         RgbColor(120, 0, 255),
       ],
     ),
-    LedFxGradient(
+    LumisGradient(
       id: 'plasma',
       name: 'Plasma',
       stops: const [
@@ -124,7 +124,7 @@ class LedFxGradients {
         RgbColor(240, 249, 33),
       ],
     ),
-    LedFxGradient(
+    LumisGradient(
       id: 'sunset',
       name: 'Sunset',
       stops: const [
@@ -134,7 +134,7 @@ class LedFxGradients {
         RgbColor(255, 195, 113),
       ],
     ),
-    LedFxGradient(
+    LumisGradient(
       id: 'ocean',
       name: 'Ocean',
       stops: const [
@@ -144,7 +144,7 @@ class LedFxGradients {
         RgbColor(80, 255, 200),
       ],
     ),
-    LedFxGradient(
+    LumisGradient(
       id: 'jungle',
       name: 'Jungle',
       stops: const [
@@ -154,7 +154,7 @@ class LedFxGradients {
         RgbColor(0, 220, 180),
       ],
     ),
-    LedFxGradient(
+    LumisGradient(
       id: 'viridis',
       name: 'Viridis',
       stops: const [
@@ -167,7 +167,55 @@ class LedFxGradients {
     ),
   ];
 
-  static LedFxGradient byId(String id) {
+  static final Map<String, LumisGradient> _customCache = {};
+
+  /// Prefix used to encode user-defined gradients directly in `gradientId`
+  /// (e.g. `custom:ff0080,00f0ff,ffe600`), so they work seamlessly across the
+  /// DSP isolate, JSON backup, and automatic LAN config sync.
+  static const String customPrefix = 'custom:';
+
+  static bool isCustomId(String id) => id.startsWith(customPrefix);
+
+  static String encodeCustomId(List<RgbColor> stops) {
+    final hexes = stops.map(
+      (c) =>
+          '${c.r.toRadixString(16).padLeft(2, '0')}'
+          '${c.g.toRadixString(16).padLeft(2, '0')}'
+          '${c.b.toRadixString(16).padLeft(2, '0')}',
+    );
+    return '$customPrefix${hexes.join(',')}';
+  }
+
+  static List<RgbColor> decodeCustomStops(String id) {
+    if (!isCustomId(id)) return const [];
+    final raw = id.substring(customPrefix.length).split(',');
+    final out = <RgbColor>[];
+    for (final part in raw) {
+      final clean = part.trim();
+      if (clean.length != 6) continue;
+      final val = int.tryParse(clean, radix: 16);
+      if (val == null) continue;
+      out.add(RgbColor((val >> 16) & 0xFF, (val >> 8) & 0xFF, val & 0xFF));
+    }
+    return out;
+  }
+
+  static LumisGradient byId(String id) {
+    if (isCustomId(id)) {
+      final cached = _customCache[id];
+      if (cached != null) return cached;
+      final stops = decodeCustomStops(id);
+      if (stops.length >= 2) {
+        if (_customCache.length > 16) _customCache.clear();
+        final built = LumisGradient(
+          id: id,
+          name: 'Custom',
+          stops: stops,
+        );
+        _customCache[id] = built;
+        return built;
+      }
+    }
     for (final g in all) {
       if (g.id == id) return g;
     }

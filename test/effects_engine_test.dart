@@ -6,7 +6,7 @@ import 'package:lumis/core/models/color.dart';
 import 'package:lumis/core/models/scene.dart';
 
 void main() {
-  group('EffectRenderer (LedFx-grade)', () {
+  group('EffectRenderer', () {
     final audio = SyntheticAudioSource().sample(0.25);
 
     test('off mode fills buffer with zeros', () {
@@ -23,7 +23,7 @@ void main() {
       expect(out.every((b) => b == 0), isTrue);
     });
 
-    test('all LedFx effects render valid non-empty RGB frames', () {
+    test('all effects render valid non-empty RGB frames', () {
       for (final mode in EffectMode.values) {
         if (mode == EffectMode.off) continue;
         final renderer = EffectRenderer();
@@ -71,13 +71,13 @@ void main() {
       expect(frame2, isNot(equals(frame1)));
     });
 
-    test('LedFxGradients LUT covers all gradients and wraps cleanly', () {
-      for (final g in LedFxGradients.all) {
+    test('LumisGradients LUT covers all gradients and wraps cleanly', () {
+      for (final g in LumisGradients.all) {
         final a = g.sample(0.0);
         final b = g.sample(1.0);
         expect(a, equals(b));
       }
-      expect(LedFxGradients.byId('missing').id, LedFxGradients.all.first.id);
+      expect(LumisGradients.byId('missing').id, LumisGradients.all.first.id);
     });
 
     test('density parity across short WS2811 (20 px) and dense WS2812 (144 px)',

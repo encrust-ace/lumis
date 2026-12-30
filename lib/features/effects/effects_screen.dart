@@ -11,6 +11,7 @@ import '../../core/models/device.dart';
 import '../../core/models/scene.dart';
 import '../lights/device_dialogs.dart';
 import '../lights/lights_controller.dart';
+import 'custom_gradient_dialog.dart';
 import 'monitor_sync_card.dart';
 import 'monitor_sync_controller.dart';
 
@@ -186,7 +187,7 @@ class EffectsScreen extends StatelessWidget {
             ),
             const SizedBox(height: 16),
 
-            // 2. Effect mode + LedFx multi-stop gradients + tuning knobs
+            // 2. Effect mode + multi-stop gradients + tuning knobs
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(12),
@@ -356,35 +357,78 @@ class EffectsScreen extends StatelessWidget {
                     const SizedBox(height: 16),
 
                     // Gradient picker (for gradient-driven effects)
-                    if (activeMode == EffectMode.wavelength ||
-                        activeMode == EffectMode.scroll ||
+                    if (activeMode == EffectMode.scroll ||
                         activeMode == EffectMode.energy ||
                         activeMode == EffectMode.wavelength ||
                         activeMode == EffectMode.beatPulse ||
-                        activeMode == EffectMode.beatPulse ||
                         activeMode == EffectMode.fade) ...[
-                      Text(
-                        'GRADIENT',
-                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
-                          letterSpacing: 1.2,
-                        ),
+                      Row(
+                        children: [
+                          Text(
+                            'GRADIENT',
+                            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                              color: Theme.of(context).colorScheme.onSurfaceVariant,
+                              letterSpacing: 1.2,
+                            ),
+                          ),
+                          const Spacer(),
+                          TextButton.icon(
+                            style: TextButton.styleFrom(
+                              visualDensity: VisualDensity.compact,
+                              padding: const EdgeInsets.symmetric(horizontal: 8),
+                            ),
+                            onPressed: () async {
+                              LumisHaptics.tick();
+                              final customId = await showCustomGradientDialog(
+                                context,
+                                currentGradientId: controller.gradientId,
+                              );
+                              if (customId != null) {
+                                controller.setGradientId(customId);
+                              }
+                            },
+                            icon: const Icon(Icons.palette_outlined, size: 15),
+                            label: Text(
+                              LumisGradients.isCustomId(controller.gradientId)
+                                  ? 'Edit custom'
+                                  : 'Custom',
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(height: 10),
+                      const SizedBox(height: 6),
                       SizedBox(
                         height: 54,
                         child: ListView.separated(
                           scrollDirection: Axis.horizontal,
-                          itemCount: LedFxGradients.all.length,
+                          itemCount: LumisGradients.all.length +
+                              (LumisGradients.isCustomId(controller.gradientId)
+                                  ? 1
+                                  : 0),
                           separatorBuilder: (_, _) => const SizedBox(width: 8),
                           itemBuilder: (_, i) {
-                            final g = LedFxGradients.all[i];
+                            final isCustomActive =
+                                LumisGradients.isCustomId(controller.gradientId);
+                            final g = isCustomActive && i == 0
+                                ? LumisGradients.byId(controller.gradientId)
+                                : LumisGradients.all[isCustomActive ? i - 1 : i];
                             final selected = controller.gradientId == g.id;
                             return InkWell(
                               borderRadius: BorderRadius.circular(10),
-                              onTap: () {
+                              onTap: () async {
                                 LumisHaptics.tick();
-                                controller.setGradientId(g.id);
+                                if (isCustomActive && i == 0) {
+                                  final updated = await showCustomGradientDialog(
+                                    context,
+                                    currentGradientId: controller.gradientId,
+                                  );
+                                  if (updated != null) {
+                                    controller.setGradientId(updated);
+                                  }
+                                } else {
+                                  controller.setGradientId(g.id);
+                                }
                               },
                               child: AnimatedContainer(
                                 duration: const Duration(milliseconds: 140),
@@ -480,7 +524,7 @@ class EffectsScreen extends StatelessWidget {
                       const SizedBox(height: 12),
                     ],
 
-                    // LedFx signature tuning sliders
+                    // Effect tuning sliders
                     SwitchListTile(
                       contentPadding: EdgeInsets.zero,
                       title: const Text('Mirror symmetry'),

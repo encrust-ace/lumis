@@ -151,7 +151,7 @@ lib/
 ├── app/                 # Adaptive theming, OS portal bridge, responsive shell
 ├── core/
 │   ├── drivers/         # LightDriver, DDP framer, WLED, WiZ, ESPHome, LAN scanner
-│   ├── engine/          # DSP Isolate, LedFx effects, gradients, Monitor Sync sampler, LAN remote
+│   ├── engine/          # DSP Isolate, audio effects, gradients, Monitor Sync sampler, LAN remote
 │   ├── haptics/         # Platform haptic feedback helper
 │   └── models/          # Color, device, room, and scene models
 ├── data/registry/       # Atomic JSON store & canonical SQLite schema (schema.sql)
