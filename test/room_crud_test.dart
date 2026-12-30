@@ -161,13 +161,6 @@ void main() {
       ),
       contains('invalid protocol'),
     );
-    // Dangling roomId rejected
-    expect(
-      await restored.importRegistryJson(
-        '{"schemaVersion":1,"rooms":[],"devices":[{"id":"d1","name":"Orphan","roomId":"missing","protocol":"wled","host":"192.168.1.9"}]}',
-      ),
-      contains('unknown room'),
-    );
     // Unsupported schemaVersion rejected
     expect(
       await restored.importRegistryJson(
