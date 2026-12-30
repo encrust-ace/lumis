@@ -6,28 +6,49 @@ import '../../core/engine/gradients.dart';
 import '../../core/haptics/lumis_haptics.dart';
 import '../../core/models/color.dart';
 
-/// Opens a sleek, live-preview custom gradient builder dialog (2–6 color stops,
-/// HSV sliders, quick swatches, reverse & shuffle).
-///
-/// Returns the encoded `custom:<hex1>,<hex2>,...` gradient ID on save, or
-/// `null` if cancelled.
-Future<String?> showCustomGradientDialog(
+/// Result returned by [showCustomGradientDialog].
+class CustomGradientResult {
+  const CustomGradientResult({
+    required this.name,
+    required this.stops,
+    this.deleted = false,
+  });
+
+  final String name;
+  final List<RgbColor> stops;
+  final bool deleted;
+}
+
+/// Opens a sleek, live-preview custom gradient builder dialog (name, 2–6 color
+/// stops, HSV sliders, quick swatches, reverse, shuffle & optional delete).
+Future<CustomGradientResult?> showCustomGradientDialog(
   BuildContext context, {
   required String currentGradientId,
+  String? initialName,
+  List<RgbColor>? initialStops,
+  bool isEditing = false,
 }) {
   final current = LumisGradients.byId(currentGradientId);
-  return showDialog<String>(
+  return showDialog<CustomGradientResult>(
     context: context,
     builder: (_) => _CustomGradientDialog(
-      initialStops: List<RgbColor>.from(current.stops),
+      initialName: initialName ?? '',
+      initialStops: List<RgbColor>.from(initialStops ?? current.stops),
+      isEditing: isEditing,
     ),
   );
 }
 
 class _CustomGradientDialog extends StatefulWidget {
-  const _CustomGradientDialog({required this.initialStops});
+  const _CustomGradientDialog({
+    required this.initialName,
+    required this.initialStops,
+    required this.isEditing,
+  });
 
+  final String initialName;
   final List<RgbColor> initialStops;
+  final bool isEditing;
 
   @override
   State<_CustomGradientDialog> createState() => _CustomGradientDialogState();
@@ -47,15 +68,24 @@ class _CustomGradientDialogState extends State<_CustomGradientDialog> {
     RgbColor(255, 255, 255),
   ];
 
+  late final TextEditingController _nameCtrl;
   late List<RgbColor> _stops;
   int _selected = 0;
+  String? _nameError;
 
   @override
   void initState() {
     super.initState();
+    _nameCtrl = TextEditingController(text: widget.initialName);
     _stops = widget.initialStops.length >= _minStops
         ? widget.initialStops.take(_maxStops).toList()
         : [const RgbColor(255, 0, 128), const RgbColor(0, 220, 255)];
+  }
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    super.dispose();
   }
 
   Color get _selectedColor {
@@ -173,6 +203,22 @@ class _CustomGradientDialogState extends State<_CustomGradientDialog> {
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(color: scheme.outlineVariant),
                   gradient: LinearGradient(colors: previewColors),
+                ),
+              ),
+              const SizedBox(height: 12),
+
+              // Gradient name input
+              TextField(
+                controller: _nameCtrl,
+                textCapitalization: TextCapitalization.words,
+                onChanged: (_) {
+                  if (_nameError != null) setState(() => _nameError = null);
+                },
+                decoration: InputDecoration(
+                  labelText: 'Gradient name *',
+                  hintText: 'e.g. Cyberpunk, Warm Jazz',
+                  errorText: _nameError,
+                  isDense: true,
                 ),
               ),
               const SizedBox(height: 14),
@@ -302,16 +348,43 @@ class _CustomGradientDialogState extends State<_CustomGradientDialog> {
         ),
       ),
       actions: [
+        if (widget.isEditing)
+          TextButton(
+            style: TextButton.styleFrom(foregroundColor: scheme.error),
+            onPressed: () {
+              LumisHaptics.confirm();
+              Navigator.pop(
+                context,
+                CustomGradientResult(
+                  name: _nameCtrl.text.trim(),
+                  stops: _stops,
+                  deleted: true,
+                ),
+              );
+            },
+            child: const Text('Delete'),
+          ),
         TextButton(
           onPressed: () => Navigator.pop(context),
           child: const Text('Cancel'),
         ),
         FilledButton(
           onPressed: () {
+            final rawName = _nameCtrl.text.trim();
+            if (rawName.isEmpty) {
+              setState(() => _nameError = 'Gradient name is required.');
+              return;
+            }
             LumisHaptics.confirm();
-            Navigator.pop(context, LumisGradients.encodeCustomId(_stops));
+            Navigator.pop(
+              context,
+              CustomGradientResult(
+                name: rawName,
+                stops: _stops,
+              ),
+            );
           },
-          child: const Text('Apply'),
+          child: const Text('Save'),
         ),
       ],
     );

@@ -379,20 +379,21 @@ class EffectsScreen extends StatelessWidget {
                             ),
                             onPressed: () async {
                               LumisHaptics.tick();
-                              final customId = await showCustomGradientDialog(
+                              final result = await showCustomGradientDialog(
                                 context,
                                 currentGradientId: controller.gradientId,
                               );
-                              if (customId != null) {
-                                controller.setGradientId(customId);
+                              if (result != null && !result.deleted) {
+                                controller.saveCustomGradient(
+                                  name: result.name,
+                                  stops: result.stops,
+                                );
                               }
                             },
-                            icon: const Icon(Icons.palette_outlined, size: 15),
-                            label: Text(
-                              LumisGradients.isCustomId(controller.gradientId)
-                                  ? 'Edit custom'
-                                  : 'Custom',
-                              style: const TextStyle(fontSize: 12),
+                            icon: const Icon(Icons.add, size: 15),
+                            label: const Text(
+                              'Custom',
+                              style: TextStyle(fontSize: 12),
                             ),
                           ),
                         ],
@@ -400,84 +401,109 @@ class EffectsScreen extends StatelessWidget {
                       const SizedBox(height: 6),
                       SizedBox(
                         height: 54,
-                        child: ListView.separated(
-                          scrollDirection: Axis.horizontal,
-                          itemCount: LumisGradients.all.length +
-                              (LumisGradients.isCustomId(controller.gradientId)
-                                  ? 1
-                                  : 0),
-                          separatorBuilder: (_, _) => const SizedBox(width: 8),
-                          itemBuilder: (_, i) {
-                            final isCustomActive =
-                                LumisGradients.isCustomId(controller.gradientId);
-                            final g = isCustomActive && i == 0
-                                ? LumisGradients.byId(controller.gradientId)
-                                : LumisGradients.all[isCustomActive ? i - 1 : i];
-                            final selected = controller.gradientId == g.id;
-                            return InkWell(
-                              borderRadius: BorderRadius.circular(10),
-                              onTap: () async {
-                                LumisHaptics.tick();
-                                if (isCustomActive && i == 0) {
-                                  final updated = await showCustomGradientDialog(
+                        child: Builder(
+                          builder: (_) {
+                            final allGradients = [
+                              ...controller.customGradients,
+                              ...LumisGradients.all,
+                            ];
+                            final customCount =
+                                controller.customGradients.length;
+                            return ListView.separated(
+                              scrollDirection: Axis.horizontal,
+                              itemCount: allGradients.length,
+                              separatorBuilder: (_, _) =>
+                                  const SizedBox(width: 8),
+                              itemBuilder: (_, i) {
+                                final g = allGradients[i];
+                                final isCustom = i < customCount;
+                                final selected = controller.gradientId == g.id;
+                                Future<void> openEditor() async {
+                                  final result = await showCustomGradientDialog(
                                     context,
-                                    currentGradientId: controller.gradientId,
+                                    currentGradientId: g.id,
+                                    initialName: g.name,
+                                    initialStops: g.stops,
+                                    isEditing: true,
                                   );
-                                  if (updated != null) {
-                                    controller.setGradientId(updated);
+                                  if (result == null) return;
+                                  if (result.deleted) {
+                                    controller.deleteCustomGradient(g.id);
+                                  } else {
+                                    controller.saveCustomGradient(
+                                      name: result.name,
+                                      stops: result.stops,
+                                      existingId: g.id,
+                                    );
                                   }
-                                } else {
-                                  controller.setGradientId(g.id);
                                 }
-                              },
-                              child: AnimatedContainer(
-                                duration: const Duration(milliseconds: 140),
-                                width: 88,
-                                padding: const EdgeInsets.all(4),
-                                decoration: BoxDecoration(
+                                return InkWell(
                                   borderRadius: BorderRadius.circular(10),
-                                  color: Theme.of(context).colorScheme.surfaceContainerHigh,
-                                  border: Border.all(
-                                    color: selected
-                                        ? Colors.white
-                                        : Theme.of(context).colorScheme.outlineVariant,
-                                    width: selected ? 2 : 1,
-                                  ),
-                                ),
-                                child: Column(
-                                  mainAxisAlignment:
-                                      MainAxisAlignment.spaceBetween,
-                                  children: [
-                                    Expanded(
-                                      child: DecoratedBox(
-                                        decoration: BoxDecoration(
-                                          borderRadius:
-                                              BorderRadius.circular(6),
-                                          gradient: LinearGradient(
-                                            colors: [
-                                              for (final s in g.stops)
-                                                Color.fromARGB(
-                                                  255,
-                                                  s.r,
-                                                  s.g,
-                                                  s.b,
-                                                ),
-                                            ],
-                                          ),
-                                        ),
-                                        child: const SizedBox.expand(),
+                                  onLongPress: isCustom ? openEditor : null,
+                                  onTap: () async {
+                                    LumisHaptics.tick();
+                                    if (isCustom && selected) {
+                                      await openEditor();
+                                    } else {
+                                      controller.setGradientId(g.id);
+                                    }
+                                  },
+                                  child: AnimatedContainer(
+                                    duration: const Duration(milliseconds: 140),
+                                    width: 88,
+                                    padding: const EdgeInsets.all(4),
+                                    decoration: BoxDecoration(
+                                      borderRadius: BorderRadius.circular(10),
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .surfaceContainerHigh,
+                                      border: Border.all(
+                                        color: selected
+                                            ? Colors.white
+                                            : Theme.of(context)
+                                                .colorScheme
+                                                .outlineVariant,
+                                        width: selected ? 2 : 1,
                                       ),
                                     ),
-                                    const SizedBox(height: 3),
-                                    Text(
-                                      g.name,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(fontSize: 10),
+                                    child: Column(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.spaceBetween,
+                                      children: [
+                                        Expanded(
+                                          child: DecoratedBox(
+                                            decoration: BoxDecoration(
+                                              borderRadius:
+                                                  BorderRadius.circular(6),
+                                              gradient: LinearGradient(
+                                                colors: [
+                                                  for (final s in g.stops)
+                                                    Color.fromARGB(
+                                                      255,
+                                                      s.r,
+                                                      s.g,
+                                                      s.b,
+                                                    ),
+                                                ],
+                                              ),
+                                            ),
+                                            child: const SizedBox.expand(),
+                                          ),
+                                        ),
+                                        const SizedBox(height: 3),
+                                        Text(
+                                          isCustom && selected
+                                              ? '✎ ${g.name}'
+                                              : g.name,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(fontSize: 10),
+                                        ),
+                                      ],
                                     ),
-                                  ],
-                                ),
-                              ),
+                                  ),
+                                );
+                              },
                             );
                           },
                         ),

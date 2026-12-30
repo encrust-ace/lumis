@@ -10,6 +10,7 @@ import '../../core/drivers/light_driver.dart';
 import '../../core/drivers/mock_driver.dart';
 import '../../core/drivers/wled_driver.dart';
 import '../../core/engine/engine_protocol.dart';
+import '../../core/engine/gradients.dart';
 import '../../core/engine/lumis_engine.dart';
 import '../../core/engine/screen_sync_sampler.dart';
 import '../../core/models/color.dart';
@@ -53,6 +54,7 @@ class RoomController extends ChangeNotifier {
   double _manualGain = 1.0;
   double _noiseGate = 0.05;
   String _gradientId = 'blade';
+  List<LumisGradient> _customGradients = const [];
   bool _mirror = true;
   double _blur = 1.6;
   double _decay = 0.88;
@@ -78,6 +80,7 @@ class RoomController extends ChangeNotifier {
   double get manualGain => _manualGain;
   double get noiseGate => _noiseGate;
   String get gradientId => _gradientId;
+  List<LumisGradient> get customGradients => _customGradients;
   bool get mirror => _mirror;
   double get blur => _blur;
   double get decay => _decay;
@@ -530,6 +533,54 @@ class RoomController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Creates or updates a saved named custom gradient, selects it, and syncs
+  /// across paired devices over LAN SSE.
+  void saveCustomGradient({
+    required String name,
+    required List<RgbColor> stops,
+    String? existingId,
+  }) {
+    final encodedId = LumisGradients.encodeCustomId(stops);
+    final grad = LumisGradient(
+      id: encodedId,
+      name: name.trim().isEmpty ? 'Custom' : name.trim(),
+      stops: stops,
+    );
+    final next = List<LumisGradient>.from(_customGradients);
+    if (existingId != null) {
+      final idx = next.indexWhere((g) => g.id == existingId);
+      if (idx >= 0) {
+        next[idx] = grad;
+      } else {
+        next.insert(0, grad);
+      }
+    } else {
+      final dup = next.indexWhere((g) => g.id == encodedId);
+      if (dup >= 0) {
+        next[dup] = grad;
+      } else {
+        next.insert(0, grad);
+      }
+    }
+    _customGradients = next;
+    _gradientId = encodedId;
+    _engine.configure(gradientId: encodedId);
+    _markConfigChanged();
+    notifyListeners();
+  }
+
+  /// Removes a saved custom gradient by [id].
+  void deleteCustomGradient(String id) {
+    _customGradients =
+        _customGradients.where((g) => g.id != id).toList(growable: false);
+    if (_gradientId == id) {
+      _gradientId = 'blade';
+      _engine.configure(gradientId: _gradientId);
+    }
+    _markConfigChanged();
+    notifyListeners();
+  }
+
   void setMirror(bool value) {
     _mirror = value;
     _engine.configure(mirror: value);
@@ -724,6 +775,13 @@ class RoomController extends ChangeNotifier {
     data['effectSettings'] = {
       'activeEffect': _activeEffect.name,
       'gradientId': _gradientId,
+      'customGradients': _customGradients
+          .map((g) => {
+                'id': g.id,
+                'name': g.name,
+                'stops': g.stops.map((c) => c.toList()).toList(growable: false),
+              })
+          .toList(growable: false),
       'mirror': _mirror,
       'blur': _blur,
       'decay': _decay,
@@ -906,6 +964,31 @@ class RoomController extends ChangeNotifier {
       }
       if (incomingEffects['gradientId'] is String) {
         _gradientId = incomingEffects['gradientId'] as String;
+      }
+      final rawCustom = incomingEffects['customGradients'];
+      if (rawCustom is List) {
+        final parsed = <LumisGradient>[];
+        for (final item in rawCustom) {
+          if (item is! Map<String, dynamic>) continue;
+          final rawStops = item['stops'];
+          if (rawStops is! List || rawStops.length < 2) continue;
+          final stops = rawStops
+              .whereType<List>()
+              .where((s) => s.length >= 3)
+              .map(RgbColor.fromJson)
+              .toList(growable: false);
+          if (stops.length < 2) continue;
+          final name = (item['name'] as String?)?.trim();
+          final id = LumisGradients.encodeCustomId(stops);
+          parsed.add(
+            LumisGradient(
+              id: id,
+              name: (name != null && name.isNotEmpty) ? name : 'Custom',
+              stops: stops,
+            ),
+          );
+        }
+        _customGradients = parsed;
       }
       if (incomingEffects['mirror'] is bool) {
         _mirror = incomingEffects['mirror'] as bool;
