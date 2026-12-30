@@ -490,7 +490,7 @@ class _SyncedZoneTile extends StatelessWidget {
                       ),
                       Text(
                         '${target.role.label} · ${(target.brightnessScale * 100).round()}%'
-                        '${target.protocol != LightProtocol.wiz ? ' · ${target.ledCount}px' : ' · WiZ'}',
+                        ' · ${target.ledCount}px',
                         style: TextStyle(
                           color: Theme.of(context).colorScheme.onSurfaceVariant,
                           fontSize: 11,
@@ -606,9 +606,7 @@ class _ZoneEditorDialogState extends State<_ZoneEditorDialog> {
     return widget.roomController.devices
         .where(
           (d) =>
-              (d.protocol == LightProtocol.wled ||
-                  d.protocol == LightProtocol.wiz ||
-                  d.capabilities.supportsDdp) &&
+              (d.protocol == LightProtocol.wled || d.capabilities.supportsDdp) &&
               !addedIds.contains(d.id),
         )
         .toList(growable: false);
@@ -659,16 +657,14 @@ class _ZoneEditorDialogState extends State<_ZoneEditorDialog> {
     if (device == null && ex == null) return;
 
     final protocol = ex?.protocol ?? device!.protocol;
-    final parsedLeds = protocol != LightProtocol.wiz
-        ? (int.tryParse(_ledsCtrl.text.trim()) ?? 60).clamp(1, 2000)
-        : 1;
+    final parsedLeds = (int.tryParse(_ledsCtrl.text.trim()) ?? 60).clamp(1, 2000);
 
     final target = SyncZoneTarget(
       deviceId: ex?.deviceId ?? device!.id,
       name: ex?.name ?? device!.name,
       protocol: protocol,
       host: ex?.host ?? device!.host,
-      port: protocol == LightProtocol.wiz ? 38899 : (ex?.port ?? device!.ddpPort),
+      port: ex?.port ?? device!.ddpPort,
       ledCount: _role == SyncZoneRole.perimeter
           ? _cfg.layout.totalLeds
           : parsedLeds,
@@ -691,11 +687,7 @@ class _ZoneEditorDialogState extends State<_ZoneEditorDialog> {
   @override
   Widget build(BuildContext context) {
     final isEditing = widget.existing != null;
-    final currentDevice = _available.where((d) => d.id == _deviceId).isNotEmpty
-        ? _available.firstWhere((d) => d.id == _deviceId)
-        : null;
-    final isWled =
-        (widget.existing?.protocol ?? currentDevice?.protocol) != LightProtocol.wiz;
+    const isWled = true;
 
     return AlertDialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 24),
@@ -712,8 +704,8 @@ class _ZoneEditorDialogState extends State<_ZoneEditorDialog> {
                 if (_available.isEmpty)
                   Text(
                     widget.monitorSync.config.targets.isEmpty
-                        ? 'Add a WLED or WiZ light in Rooms first.'
-                        : 'All your WLED and WiZ lights are already added to Sync.',
+                        ? 'Add a WLED or ESPHome DDP strip in System first.'
+                        : 'All your DDP strips are already added to Sync.',
                     style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
                   )
                 else

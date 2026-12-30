@@ -709,7 +709,7 @@ class EffectsScreen extends StatelessWidget {
                 child: Padding(
                   padding: EdgeInsets.all(16),
                   child: Text(
-                    'No DDP-capable strips added yet. Add a WLED device in Rooms to stream real-time effects to it (WiZ/ESPHome bulbs use static control only).',
+                    'No DDP-capable strips added yet. Add a WLED or ESPHome device in System to stream real-time effects.',
                     style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 13),
                   ),
                 ),

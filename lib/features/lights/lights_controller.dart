@@ -8,7 +8,6 @@ import '../../core/drivers/ha_sync.dart';
 import '../../core/drivers/lan_scanner.dart';
 import '../../core/drivers/light_driver.dart';
 import '../../core/drivers/mock_driver.dart';
-import '../../core/drivers/wiz_driver.dart';
 import '../../core/drivers/wled_driver.dart';
 import '../../core/engine/engine_protocol.dart';
 import '../../core/engine/lumis_engine.dart';
@@ -139,14 +138,12 @@ class RoomController extends ChangeNotifier {
       final mock = MockLightDriver();
       return {
         LightProtocol.wled: mock,
-        LightProtocol.wiz: mock,
         LightProtocol.esphome: mock,
         LightProtocol.mock: mock,
       };
     }
     return {
       LightProtocol.wled: WledDriver(),
-      LightProtocol.wiz: WizDriver(),
       LightProtocol.esphome: EspHomeDriver(),
       LightProtocol.mock: MockLightDriver(),
     };
@@ -384,16 +381,9 @@ class RoomController extends ChangeNotifier {
   Future<void> setColor(String deviceId, RgbColor color) =>
       _dispatch(deviceId, LightCommand(power: true, color: color));
 
-  /// Returns available hardware effects/scenes for [device].
-  ///
-  /// - **WiZ:** Instant static catalog (`WizDriver.builtInScenes`).
-  /// - **WLED:** Cached list fetched live from `GET /json/effects`.
-  Map<int, String> effectsForDevice(LightDevice device) {
-    if (device.protocol == LightProtocol.wiz) {
-      return WizDriver.builtInScenes;
-    }
-    return _deviceEffects[device.id] ?? const {};
-  }
+  /// Returns available hardware effects for [device] (WLED live `/json/effects`).
+  Map<int, String> effectsForDevice(LightDevice device) =>
+      _deviceEffects[device.id] ?? const {};
 
   bool isLoadingEffects(String deviceId) => _loadingEffects.contains(deviceId);
 
@@ -432,19 +422,12 @@ class RoomController extends ChangeNotifier {
     }
   }
 
-  /// Applies a built-in WLED effect (`fx` ID) or WiZ scene (`sceneId`).
-  Future<void> setDeviceEffect(LightDevice device, int effectOrSceneId) {
-    if (device.protocol == LightProtocol.wiz) {
-      return _dispatch(
+  /// Applies a built-in WLED effect (`fx` ID).
+  Future<void> setDeviceEffect(LightDevice device, int effectId) =>
+      _dispatch(
         device.id,
-        LightCommand(power: true, presetId: effectOrSceneId),
+        LightCommand(power: true, effectId: effectId),
       );
-    }
-    return _dispatch(
-      device.id,
-      LightCommand(power: true, effectId: effectOrSceneId),
-    );
-  }
 
   Future<void> applyScene(ScenePreset scene) async {
     final roomDevices = devicesForRoom(scene.roomId);

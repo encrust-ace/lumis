@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
@@ -43,7 +42,6 @@ Future<void> monitorSyncWorkerEntry(SendPort replyTo) async {
   replyTo.send(inbox.sendPort);
 
   final samplers = <String, ScreenSyncSampler>{};
-  final lastWizSendUs = <String, int>{};
   final latestPreviews = <String, Uint8List>{};
   final framer = DdpFramer();
   final sw = Stopwatch()..start();
@@ -97,41 +95,6 @@ Future<void> monitorSyncWorkerEntry(SendPort replyTo) async {
             udpSocket.send(pkt.encode(), addr, target.port);
           } catch (_) {}
         }
-      } else if (target.protocol == LightProtocol.wiz) {
-        // Throttle WiZ UDP JSON updates to ~8 Hz so bulbs never drop packets.
-        final lastUs = lastWizSendUs[target.deviceId] ?? 0;
-        if (nowUs - lastUs >= 125000) {
-          lastWizSendUs[target.deviceId] = nowUs;
-          final pixels = rgb.length ~/ 3;
-          var r = 0, g = 0, b = 0;
-          for (var i = 0; i < pixels; i++) {
-            r += rgb[i * 3];
-            g += rgb[i * 3 + 1];
-            b += rgb[i * 3 + 2];
-          }
-          if (pixels > 0) {
-            r ~/= pixels;
-            g ~/= pixels;
-            b ~/= pixels;
-          }
-          final maxC = r > g ? (r > b ? r : b) : (g > b ? g : b);
-          final dimming = ((maxC / 255.0) * 90 + 10).round().clamp(10, 100);
-          final payload = utf8.encode(
-            jsonEncode({
-              'method': 'setPilot',
-              'params': {
-                'state': maxC > 0,
-                if (maxC > 0) 'dimming': dimming,
-                if (maxC > 0) 'r': r,
-                if (maxC > 0) 'g': g,
-                if (maxC > 0) 'b': b,
-              },
-            }),
-          );
-          try {
-            udpSocket.send(payload, addr, 38899);
-          } catch (_) {}
-        }
       }
     }
 
@@ -163,7 +126,6 @@ Future<void> monitorSyncWorkerEntry(SendPort replyTo) async {
       final activeIds = config.targets.map((t) => t.deviceId).toSet();
       latestPreviews.removeWhere((id, _) => !activeIds.contains(id));
       samplers.removeWhere((id, _) => !activeIds.contains(id));
-      lastWizSendUs.removeWhere((id, _) => !activeIds.contains(id));
     } else if (msg is MonitorSyncFrameCmd) {
       processFrame(msg.data.materialize().asUint8List());
     } else if (msg is MonitorSyncStopCmd) {

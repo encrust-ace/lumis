@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'dart:io';
 
 import '../models/device.dart';
-import 'wiz_driver.dart';
 
 /// Progress snapshot emitted while scanning the local network.
 class LanScanProgress {
@@ -67,28 +66,7 @@ class LanScanner {
       }
     }
 
-    // 2. WiZ UDP broadcast discovery on port 38899.
-    onProgress?.call(
-      LanScanProgress(
-        stage: 'Scanning WiZ bulbs (UDP :38899)...',
-        completed: 0,
-        total: 1 + subnets.length * 254,
-        found: const [],
-      ),
-    );
-
-    final wizFound = await _scanWizBroadcast(
-      subnets: subnets,
-      defaultRoomId: defaultRoomId,
-      timeout: wizTimeout,
-    );
-    for (final d in wizFound) {
-      addCandidate(d);
-    }
-
-    if (_cancelled) return discovered.values.toList(growable: false);
-
-    // 3. WLED HTTP /json/info probe across local /24 subnet(s).
+    // 2. WLED HTTP /json/info probe across local /24 subnet(s).
     final targets = <String>[];
     for (final subnet in subnets) {
       for (var host = 1; host <= 254; host++) {
@@ -207,77 +185,6 @@ class LanScanner {
       // Ignore interface query failures in restricted environments.
     }
     return ips;
-  }
-
-  Future<List<LightDevice>> _scanWizBroadcast({
-    required Set<String> subnets,
-    required String defaultRoomId,
-    required Duration timeout,
-  }) async {
-    final results = <String, LightDevice>{};
-    RawDatagramSocket? socket;
-    StreamSubscription<RawSocketEvent>? sub;
-    try {
-      socket = await RawDatagramSocket.bind(InternetAddress.anyIPv4, 0);
-      socket.broadcastEnabled = true;
-
-      sub = socket.listen((event) {
-        if (event != RawSocketEvent.read || _cancelled) return;
-        final dg = socket!.receive();
-        if (dg == null) return;
-        final host = dg.address.address;
-        try {
-          final json = jsonDecode(utf8.decode(dg.data));
-          if (json is! Map<String, dynamic>) return;
-          final result = json['result'];
-          if (result is! Map<String, dynamic>) return;
-          final mac = result['mac'] as String?;
-          final suffix = mac != null && mac.length >= 4
-              ? mac.substring(mac.length - 4).toUpperCase()
-              : host.split('.').last;
-          final id = 'wiz_${(mac ?? host).replaceAll(RegExp(r'[^a-zA-Z0-9]'), '_').toLowerCase()}';
-          final state = WizDriver.parsePilot(result, const LightState());
-          results[host] = LightDevice(
-            id: id,
-            name: 'WiZ Light ($suffix)',
-            roomId: defaultRoomId,
-            protocol: LightProtocol.wiz,
-            host: host,
-            port: WizDriver.defaultPort,
-            macAddress: mac,
-            reachability: ReachabilityStatus.lanOnly,
-            lastSeenAt: DateTime.now(),
-            capabilities: const DeviceCapabilities(
-              supportsRgb: true,
-              supportsCct: true,
-              pixelCount: 1,
-            ),
-            state: state,
-          );
-        } catch (_) {
-          // Ignore non-WiZ UDP responses.
-        }
-      });
-
-      final payload = utf8.encode(
-        jsonEncode(const {'method': 'getPilot', 'params': <String, dynamic>{}}),
-      );
-      socket.send(payload, InternetAddress('255.255.255.255'), WizDriver.defaultPort);
-      for (final subnet in subnets) {
-        final bcast = InternetAddress.tryParse('$subnet.255');
-        if (bcast != null) {
-          socket.send(payload, bcast, WizDriver.defaultPort);
-        }
-      }
-
-      await Future<void>.delayed(timeout);
-    } catch (_) {
-      // UDP broadcast may be unavailable; continue gracefully.
-    } finally {
-      await sub?.cancel();
-      socket?.close();
-    }
-    return results.values.toList(growable: false);
   }
 
   /// Detects an ESPHome `web_server:` HTML landing page and returns its

@@ -23,7 +23,7 @@ CREATE TABLE IF NOT EXISTS devices (
   id                TEXT PRIMARY KEY,
   name              TEXT NOT NULL,
   room_id           TEXT NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
-  protocol          TEXT NOT NULL CHECK (protocol IN ('wled', 'wiz', 'esphome', 'mock')),
+  protocol          TEXT NOT NULL CHECK (protocol IN ('wled', 'esphome', 'mock')),
   host              TEXT NOT NULL,
   port              INTEGER,
   mac_address       TEXT,

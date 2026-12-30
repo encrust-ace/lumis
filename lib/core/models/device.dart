@@ -3,7 +3,6 @@ import 'color.dart';
 /// Supported direct LAN lighting protocols.
 enum LightProtocol {
   wled,
-  wiz,
   esphome,
   mock;
 
@@ -88,7 +87,7 @@ class LightState {
 
   final bool isOn;
 
-  /// Normalized 0..255 brightness (matches WLED `bri` and maps to WiZ 10..100).
+  /// Normalized 0..255 brightness (matches WLED `bri`).
   final int brightness;
   final RgbColor color;
   final int colorTempKelvin;
@@ -209,7 +208,6 @@ class LightDevice {
       port ??
       switch (protocol) {
         LightProtocol.wled => 80,
-        LightProtocol.wiz => 38899,
         LightProtocol.esphome => 80,
         LightProtocol.mock => 0,
       };

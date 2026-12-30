@@ -273,10 +273,7 @@ class _DeviceEditorDialogState extends State<_DeviceEditorDialog> {
     final rooms = widget.controller.rooms;
     final isWled = _protocol == LightProtocol.wled;
     final isEspHome = _protocol == LightProtocol.esphome;
-    final defaultPort = switch (_protocol) {
-      LightProtocol.wiz => 38899,
-      _ => 80,
-    };
+    const defaultPort = 80;
 
     return AlertDialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 24),
@@ -310,10 +307,6 @@ class _DeviceEditorDialogState extends State<_DeviceEditorDialog> {
                   ButtonSegment(
                     value: LightProtocol.wled,
                     label: Text('WLED'),
-                  ),
-                  ButtonSegment(
-                    value: LightProtocol.wiz,
-                    label: Text('WiZ'),
                   ),
                   ButtonSegment(
                     value: LightProtocol.esphome,
@@ -453,7 +446,7 @@ class _DeviceEditorDialogState extends State<_DeviceEditorDialog> {
   }
 }
 
-/// Scans the local LAN for WiZ bulbs (UDP :38899) and WLED strips (HTTP `/json/info`).
+/// Scans the local LAN for WLED strips (HTTP `/json/info`) and ESPHome lights.
 Future<void> showScanLanDialog(
   BuildContext context, {
   required RoomController controller,
@@ -512,7 +505,7 @@ class _ScanLanDialogState extends State<_ScanLanDialog> {
       _progress = 1;
       _found = results;
       _stage = results.isEmpty
-          ? 'No new WLED or WiZ devices found.'
+          ? 'No new WLED or ESPHome devices found.'
           : 'Found ${results.length} new device${results.length == 1 ? '' : 's'}.';
     });
   }
@@ -564,7 +557,7 @@ class _ScanLanDialogState extends State<_ScanLanDialog> {
             const SizedBox(height: 16),
             if (_found.isEmpty && !_scanning)
               Text(
-                'You can also add WLED, WiZ, or ESPHome devices manually by IP. '
+                'You can also add WLED or ESPHome devices manually by IP. '
                 'ESPHome auto-scan requires web_server: with a light entity.',
                 style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 13),
               )

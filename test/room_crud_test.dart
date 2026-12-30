@@ -93,12 +93,12 @@ void main() {
         host: '192.168.1.99',
         macAddress: 'aabbccddee01',
       ),
-      // Brand new WiZ
+      // Brand new ESPHome node
       LightDevice(
         id: 'c3',
-        name: 'New WiZ',
+        name: 'New ESPHome',
         roomId: 'r1',
-        protocol: LightProtocol.wiz,
+        protocol: LightProtocol.esphome,
         host: '192.168.1.55',
         macAddress: 'AA:BB:CC:DD:EE:02',
       ),
@@ -145,7 +145,7 @@ void main() {
 
     // Merge import keeps existing devices while adding new ones
     final mergeErr = await restored.importRegistryJson(
-      '{"devices":[{"id":"wiz_bed","name":"Bed Bulb","roomId":"general","protocol":"wiz","host":"192.168.1.55"}]}',
+      '{"devices":[{"id":"esphome_bed","name":"Bed Strip","roomId":"general","protocol":"esphome","host":"192.168.1.55"}]}',
       merge: true,
     );
     expect(mergeErr, isNull);
