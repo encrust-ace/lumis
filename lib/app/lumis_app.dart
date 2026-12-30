@@ -90,6 +90,7 @@ class _LumisShellState extends State<_LumisShell> with WidgetsBindingObserver {
   bool? _lastNotifPlaying;
   String? _lastNotifTitle;
   String? _lastNotifArtist;
+  bool _hadRemoteSyncStatus = false;
 
   @override
   void initState() {
@@ -99,8 +100,19 @@ class _LumisShellState extends State<_LumisShell> with WidgetsBindingObserver {
         _handleStatusNotificationAction;
     widget.controller.onLocalConfigChanged =
         widget.remote?.notifyLocalConfigChanged;
+    widget.controller.onLocalDeviceStateChanged = (deviceId, state) {
+      widget.remote?.notifyLocalDeviceStateChanged({
+        'deviceId': deviceId,
+        'isOn': state.isOn,
+        'brightness': state.brightness,
+        'color': state.color.toList(),
+        'colorTempKelvin': state.colorTempKelvin,
+      });
+    };
     widget.remote?.onGetSharedConfig = widget.controller.exportSyncPayload;
     widget.remote?.onApplySharedConfig = widget.controller.applySyncPayload;
+    widget.remote?.onRemoteDeviceStateReceived =
+        widget.controller.applyRemoteDeviceState;
     widget.controller.addListener(_syncMonitorHosts);
     widget.controller.engine.telemetry.addListener(_syncStatusNotification);
     widget.monitorSync?.addListener(_syncVideoPriority);
@@ -215,6 +227,9 @@ class _LumisShellState extends State<_LumisShell> with WidgetsBindingObserver {
     final ms = widget.monitorSync;
     final remote = widget.remote;
     if (ms == null || remote == null || ms.isLinuxNative) return;
+    if (ms.remoteStatus != null && remote.config.isPaired) {
+      remote.ensureSseConnected();
+    }
     if (remote.isOnline && ms.remoteStatus == null && !ms.remoteBusy) {
       final host = remote.config.pairedHost.trim();
       if (host.isNotEmpty) {
@@ -243,9 +258,16 @@ class _LumisShellState extends State<_LumisShell> with WidgetsBindingObserver {
               .map((t) => t.deviceId)
               .toSet()
           : const <String>{};
-      if (ms.remoteStatus == null && (widget.remote?.isOnline ?? false)) {
+      final hasSyncStatus = ms.remoteStatus != null;
+      if (hasSyncStatus && (widget.remote?.config.isPaired ?? false)) {
+        widget.remote?.ensureSseConnected();
+      }
+      if (!hasSyncStatus &&
+          _hadRemoteSyncStatus &&
+          (widget.remote?.isOnline ?? false)) {
         widget.remote?.markOffline();
       }
+      _hadRemoteSyncStatus = hasSyncStatus;
     }
     widget.controller.setVideoSyncDeviceIds(claimed);
   }

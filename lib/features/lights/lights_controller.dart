@@ -63,6 +63,7 @@ class RoomController extends ChangeNotifier {
   int _configRevisionMs = 0;
   bool _suppressConfigBroadcast = false;
   VoidCallback? onLocalConfigChanged;
+  void Function(String deviceId, LightState state)? onLocalDeviceStateChanged;
 
   List<RoomRecord> get rooms => _rooms;
   List<LightDevice> get devices => _devices;
@@ -623,16 +624,49 @@ class RoomController extends ChangeNotifier {
         '[Lumis] ${device.protocol.name} ${device.host} command failed: ${result.error}',
       );
     }
+    final nextState =
+        result.ok && result.value != null ? result.value! : null;
     _updateDevice(
       deviceId,
       (d) => d.copyWith(
-        state: result.ok && result.value != null ? result.value! : d.state,
+        state: nextState ?? d.state,
         reachability: result.reachability,
         lastRttMs: result.rttMs ?? d.lastRttMs,
         lastSeenAt: result.ok ? DateTime.now() : d.lastSeenAt,
       ),
     );
+    if (nextState != null) {
+      onLocalDeviceStateChanged?.call(deviceId, nextState);
+    }
     await _persist();
+  }
+
+  /// Applies a live on/off/brightness/color update received from a paired
+  /// peer over LAN SSE without echoing back or hitting the light again.
+  void applyRemoteDeviceState(Map<String, dynamic> payload) {
+    final deviceId = payload['deviceId'] as String?;
+    if (deviceId == null || deviceId.isEmpty) return;
+    final idx = _devices.indexWhere((d) => d.id == deviceId);
+    if (idx == -1) return;
+    final current = _devices[idx].state;
+    final colorRaw = payload['color'];
+    final nextColor = colorRaw is List && colorRaw.length >= 3
+        ? RgbColor.fromJson(colorRaw)
+        : current.color;
+    _updateDevice(
+      deviceId,
+      (d) => d.copyWith(
+        state: d.state.copyWith(
+          isOn: payload['isOn'] as bool? ?? current.isOn,
+          brightness: (payload['brightness'] as num?)?.toInt().clamp(0, 255) ??
+              current.brightness,
+          color: nextColor,
+          colorTempKelvin: (payload['colorTempKelvin'] as num?)?.toInt() ??
+              current.colorTempKelvin,
+          updatedAt: DateTime.now(),
+        ),
+      ),
+    );
   }
 
   void _updateDevice(
@@ -668,6 +702,7 @@ class RoomController extends ChangeNotifier {
     final rawJson = payload['json'];
     if (rawJson is! String || rawJson.isEmpty) return false;
     if (incomingTs > 0 && incomingTs <= _configRevisionMs) return false;
+    if (incomingTs == 0 && _configRevisionMs > 0) return false;
     _suppressConfigBroadcast = true;
     try {
       final err = await importRegistryJson(rawJson, merge: false);

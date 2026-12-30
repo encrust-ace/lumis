@@ -205,6 +205,7 @@ class RemotePcServer {
     this.hasInputAccessProvider,
     this.onGetSharedConfig,
     this.onApplySharedConfig,
+    this.onApplyRemoteDeviceState,
     this.port = defaultPort,
   });
 
@@ -231,6 +232,7 @@ class RemotePcServer {
   final Future<bool> Function()? hasInputAccessProvider;
   final Map<String, dynamic> Function()? onGetSharedConfig;
   final Future<bool> Function(Map<String, dynamic> payload)? onApplySharedConfig;
+  final void Function(Map<String, dynamic> payload)? onApplyRemoteDeviceState;
   final int port;
 
   HttpServer? _server;
@@ -248,6 +250,24 @@ class RemotePcServer {
     } catch (_) {
       _server = null;
     }
+  }
+
+  /// Pushes a live device power/brightness/color update to connected SSE clients.
+  void broadcastDeviceState(Map<String, dynamic> payload) {
+    if (_sseClients.isEmpty) return;
+    final msg = 'event: device_state\ndata: ${jsonEncode(payload)}\n\n';
+    final dead = <HttpResponse>[];
+    for (final client in List<HttpResponse>.from(_sseClients)) {
+      try {
+        client.write(msg);
+        client.flush().catchError((_) {
+          _sseClients.remove(client);
+        });
+      } catch (_) {
+        dead.add(client);
+      }
+    }
+    _sseClients.removeAll(dead);
   }
 
   /// Pushes a live shared-config update to all connected Android SSE clients.
@@ -312,6 +332,7 @@ class RemotePcServer {
     await for (final req in server) {
       final res = req.response;
       final path = req.uri.path;
+      var keepOpen = false;
       try {
         if (req.method == 'GET' && path == '/api/remote/info') {
           var hasMedia = true;
@@ -411,6 +432,7 @@ class RemotePcServer {
           res.statusCode = HttpStatus.ok;
           res.write(jsonEncode({'ok': true}));
         } else if (req.method == 'GET' && path == '/api/remote/events') {
+          keepOpen = true;
           unawaited(_handleSse(res));
           continue;
         } else if (req.method == 'GET' && path == '/api/remote/config') {
@@ -432,6 +454,19 @@ class RemotePcServer {
             }
             res.statusCode = HttpStatus.ok;
             res.write(jsonEncode({'ok': true, 'applied': applied}));
+          }
+        } else if (req.method == 'POST' && path == '/api/remote/device-state') {
+          res.headers.contentType = ContentType.json;
+          final raw = await utf8.decoder.bind(req).join();
+          final decoded = jsonDecode(raw);
+          if (decoded is! Map<String, dynamic>) {
+            res.statusCode = HttpStatus.badRequest;
+            res.write(jsonEncode({'error': 'expected JSON object'}));
+          } else {
+            onApplyRemoteDeviceState?.call(decoded);
+            broadcastDeviceState(decoded);
+            res.statusCode = HttpStatus.ok;
+            res.write(jsonEncode({'ok': true}));
           }
         } else if (req.method == 'GET' && path == '/api/remote/clipboard') {
           final text = await onGetClipboard();
@@ -489,7 +524,7 @@ class RemotePcServer {
         res.statusCode = HttpStatus.internalServerError;
         res.write(jsonEncode({'error': e.toString()}));
       } finally {
-        await res.close();
+        if (!keepOpen) await res.close();
       }
     }
   }
@@ -903,6 +938,23 @@ class RemotePcClient {
       host,
       'POST',
       '/api/remote/config',
+      timeout,
+      token: token,
+      body: payload,
+    );
+    return json?['ok'] == true;
+  }
+
+  Future<bool> pushDeviceState(
+    String host,
+    String token,
+    Map<String, dynamic> payload, {
+    Duration timeout = const Duration(milliseconds: 1500),
+  }) async {
+    final json = await _jsonRequest(
+      host,
+      'POST',
+      '/api/remote/device-state',
       timeout,
       token: token,
       body: payload,

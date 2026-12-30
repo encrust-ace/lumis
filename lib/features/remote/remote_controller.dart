@@ -102,6 +102,7 @@ class RemoteController extends ChangeNotifier {
 
   Map<String, dynamic> Function()? onGetSharedConfig;
   Future<bool> Function(Map<String, dynamic> payload)? onApplySharedConfig;
+  void Function(Map<String, dynamic> payload)? onRemoteDeviceStateReceived;
 
   RemotePcConfig _config = const RemotePcConfig();
   String? _localIp;
@@ -230,6 +231,8 @@ class RemoteController extends ChangeNotifier {
         onGetSharedConfig: () => onGetSharedConfig?.call() ?? const {},
         onApplySharedConfig: (payload) async =>
             await (onApplySharedConfig?.call(payload) ?? Future.value(false)),
+        onApplyRemoteDeviceState: (payload) =>
+            onRemoteDeviceStateReceived?.call(payload),
       );
       await _server!.start();
       if (enablePlatformChannels) {
@@ -262,6 +265,10 @@ class RemoteController extends ChangeNotifier {
     _online = false;
     notifyListeners();
   }
+
+  /// Ensures the live SSE stream on `:41881/api/remote/events` is connected
+  /// when paired (safe no-op if already open).
+  void ensureSseConnected() => _startMediaSse();
 
   void _startMediaSse() {
     if (isLinuxHost || !enablePlatformChannels || !_config.isPaired) return;
@@ -309,6 +316,13 @@ class RemoteController extends ChangeNotifier {
                     jsonDecode(line.substring(5).trim()) as Map<String, dynamic>;
                 final apply = onApplySharedConfig;
                 if (apply != null) unawaited(apply(data));
+              } catch (_) {}
+            } else if (line.startsWith('data:') &&
+                currentEvent == 'device_state') {
+              try {
+                final data =
+                    jsonDecode(line.substring(5).trim()) as Map<String, dynamic>;
+                onRemoteDeviceStateReceived?.call(data);
               } catch (_) {}
             } else if (line.isEmpty) {
               currentEvent = '';
@@ -833,6 +847,22 @@ class RemoteController extends ChangeNotifier {
       _config.pairedToken,
       {'type': 'key', 'key': key},
     );
+  }
+
+  /// Broadcasts or pushes a live power/brightness/color update to paired peers
+  /// over the existing `:41881` connection (zero polling).
+  void notifyLocalDeviceStateChanged(Map<String, dynamic> payload) {
+    if (isLinuxHost) {
+      _server?.broadcastDeviceState(payload);
+    } else if (_online && _config.isPaired) {
+      unawaited(
+        _client.pushDeviceState(
+          _config.pairedHost,
+          _config.pairedToken,
+          payload,
+        ),
+      );
+    }
   }
 
   /// Schedules a debounced shared-config sync (desktop broadcasts over SSE;
