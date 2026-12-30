@@ -35,6 +35,13 @@ Lumis is a lean, local-first **Home Assistant companion** focused on what HA doe
 
 ## Screenshots
 
+### Linux Desktop (Wayland / PipeWire)
+| Effects (Audio) | Monitor Backlight Sync |
+| :---: | :---: |
+| <img src="docs/images/desktop-effects-audio.png" alt="Linux Effects Audio tab" /> | <img src="docs/images/desktop-monitor-sync.png" alt="Linux Monitor Backlight Sync" /> |
+| **Remote (PIN-Paired Multi-Phone)** | **System & Devices (WLED + ESPHome DDP)** |
+| <img src="docs/images/desktop-remote.png" alt="Linux Remote pairing & shared folder" /> | <img src="docs/images/desktop-system.png" alt="Linux System & Devices" /> |
+
 ### Android (3-Tab Home Assistant Companion)
 | Effects (Audio) | Effects (Live DDP) | Monitor Sync | Remote | System |
 | :---: | :---: | :---: | :---: | :---: |
