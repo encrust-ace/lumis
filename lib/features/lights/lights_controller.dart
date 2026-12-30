@@ -730,16 +730,14 @@ class RoomController extends ChangeNotifier {
       .replaceAll(RegExp(r'[^a-z0-9]+'), '_')
       .replaceAll(RegExp(r'^_+|_+$'), '');
 
-  /// Exports the full local-first Lumis state (rooms, devices, scenes, effect
-  /// settings, and Monitor Sync config) as pretty-printed JSON.
+  /// Exports the local-first Lumis config (devices, effect settings, and
+  /// Monitor Sync config) as pretty-printed JSON.
   String exportRegistryJson({MonitorSyncController? monitorSync}) {
-    final snapshot = RegistrySnapshot(
-      rooms: _rooms,
-      devices: _devices,
-      scenes: _scenes,
-      savedAt: DateTime.now(),
-    );
-    final data = snapshot.toJson();
+    final data = <String, dynamic>{
+      'schemaVersion': 1,
+      'savedAt': DateTime.now().toIso8601String(),
+      'devices': _devices.map((d) => d.toJson()).toList(growable: false),
+    };
     data['effectSettings'] = {
       'activeEffect': _activeEffect.name,
       'gradientId': _gradientId,
@@ -795,133 +793,58 @@ class RoomController extends ChangeNotifier {
       return 'Unsupported backup schemaVersion: $version (expected 1).';
     }
 
-    final rawRooms = decoded['rooms'];
     final rawDevices = decoded['devices'];
-    final rawScenes = decoded['scenes'];
-    if (rawRooms is! List && rawDevices is! List) {
-      return 'Not a Lumis backup: missing "rooms" and "devices" arrays.';
-    }
-    if (rawRooms != null && rawRooms is! List) {
-      return 'Invalid "rooms" field: expected an array.';
-    }
-    if (rawDevices != null && rawDevices is! List) {
-      return 'Invalid "devices" field: expected an array.';
-    }
-    if (rawScenes != null && rawScenes is! List) {
-      return 'Invalid "scenes" field: expected an array.';
+    if (rawDevices is! List) {
+      return 'Not a Lumis backup: missing "devices" array.';
     }
 
     final validProtocols = LightProtocol.values.map((p) => p.name).toSet();
-    final incomingRooms = <RoomRecord>[];
-    final seenRoomIds = <String>{};
-    if (rawRooms is List) {
-      for (var i = 0; i < rawRooms.length; i++) {
-        final item = rawRooms[i];
-        if (item is! Map<String, dynamic>) {
-          return 'Room #${i + 1} is not an object.';
-        }
-        final id = item['id'];
-        final name = item['name'];
-        if (id is! String || id.trim().isEmpty) {
-          return 'Room #${i + 1} is missing a valid "id".';
-        }
-        if (name is! String || name.trim().isEmpty) {
-          return 'Room #${i + 1} ("$id") is missing a valid "name".';
-        }
-        if (!seenRoomIds.add(id)) {
-          return 'Duplicate room id "$id".';
-        }
-        incomingRooms.add(RoomRecord.fromJson(item));
-      }
-    }
-
-    final allowedRoomIds = <String>{
-      if (merge) ..._rooms.map((r) => r.id),
-      ...seenRoomIds,
-    };
-
     final incomingDevices = <LightDevice>[];
     final seenDeviceIds = <String>{};
-    if (rawDevices is List) {
-      for (var i = 0; i < rawDevices.length; i++) {
-        final item = rawDevices[i];
-        if (item is! Map<String, dynamic>) {
-          return 'Device #${i + 1} is not an object.';
-        }
-        final id = item['id'];
-        final name = item['name'];
-        final roomId = item['roomId'];
-        final host = item['host'];
-        final protocol = item['protocol'];
-        final port = item['port'];
-
-        if (id is! String || id.trim().isEmpty) {
-          return 'Device #${i + 1} is missing a valid "id".';
-        }
-        if (!seenDeviceIds.add(id)) {
-          return 'Duplicate device id "$id".';
-        }
-        if (name is! String || name.trim().isEmpty) {
-          return 'Device "$id" is missing a valid "name".';
-        }
-        if (roomId is! String || !allowedRoomIds.contains(roomId)) {
-          return 'Device "$name" references unknown room "$roomId".';
-        }
-        if (protocol is! String || !validProtocols.contains(protocol)) {
-          return 'Device "$name" has invalid protocol "$protocol".';
-        }
-        if (host is! String || host.trim().isEmpty) {
-          return 'Device "$name" is missing a valid IP/hostname.';
-        }
-        if (port != null && (port is! num || port < 1 || port > 65535)) {
-          return 'Device "$name" has invalid port "$port" (must be 1–65535).';
-        }
-        final caps = item['capabilities'];
-        if (caps is Map<String, dynamic>) {
-          final px = caps['pixelCount'];
-          if (px != null && (px is! num || px < 1 || px > 5000)) {
-            return 'Device "$name" has invalid pixelCount "$px" (must be 1–5000).';
-          }
-        }
-        final state = item['state'];
-        if (state is Map<String, dynamic>) {
-          final bri = state['brightness'];
-          if (bri != null && (bri is! num || bri < 0 || bri > 255)) {
-            return 'Device "$name" has invalid brightness "$bri" (must be 0–255).';
-          }
-        }
-        incomingDevices.add(LightDevice.fromJson(item));
+    for (var i = 0; i < rawDevices.length; i++) {
+      final item = rawDevices[i];
+      if (item is! Map<String, dynamic>) {
+        return 'Device #${i + 1} is not an object.';
       }
-    }
+      final id = item['id'];
+      final name = item['name'];
+      final host = item['host'];
+      final protocol = item['protocol'];
+      final port = item['port'];
 
-    final incomingScenes = <ScenePreset>[];
-    if (rawScenes is List) {
-      for (var i = 0; i < rawScenes.length; i++) {
-        final item = rawScenes[i];
-        if (item is! Map<String, dynamic>) {
-          return 'Scene #${i + 1} is not an object.';
-        }
-        final id = item['id'];
-        final name = item['name'];
-        final roomId = item['roomId'];
-        final color = item['color'];
-        if (id is! String || id.trim().isEmpty) {
-          return 'Scene #${i + 1} is missing a valid "id".';
-        }
-        if (name is! String || name.trim().isEmpty) {
-          return 'Scene #${i + 1} is missing a valid "name".';
-        }
-        if (roomId is! String || !allowedRoomIds.contains(roomId)) {
-          return 'Scene "$name" references unknown room "$roomId".';
-        }
-        if (color != null &&
-            (color is! List ||
-                color.length < 3 ||
-                color.take(3).any((c) => c is! num || c < 0 || c > 255))) {
-          return 'Scene "$name" has invalid RGB color array.';
-        }
-        incomingScenes.add(ScenePreset.fromJson(item));
+      if (id is! String || id.trim().isEmpty) {
+        return 'Device #${i + 1} is missing a valid "id".';
       }
+      if (!seenDeviceIds.add(id)) {
+        return 'Duplicate device id "$id".';
+      }
+      if (name is! String || name.trim().isEmpty) {
+        return 'Device "$id" is missing a valid "name".';
+      }
+      if (protocol is! String || !validProtocols.contains(protocol)) {
+        return 'Device "$name" has invalid protocol "$protocol".';
+      }
+      if (host is! String || host.trim().isEmpty) {
+        return 'Device "$name" is missing a valid IP/hostname.';
+      }
+      if (port != null && (port is! num || port < 1 || port > 65535)) {
+        return 'Device "$name" has invalid port "$port" (must be 1–65535).';
+      }
+      final caps = item['capabilities'];
+      if (caps is Map<String, dynamic>) {
+        final px = caps['pixelCount'];
+        if (px != null && (px is! num || px < 1 || px > 5000)) {
+          return 'Device "$name" has invalid pixelCount "$px" (must be 1–5000).';
+        }
+      }
+      final state = item['state'];
+      if (state is Map<String, dynamic>) {
+        final bri = state['brightness'];
+        if (bri != null && (bri is! num || bri < 0 || bri > 255)) {
+          return 'Device "$name" has invalid brightness "$bri" (must be 0–255).';
+        }
+      }
+      incomingDevices.add(LightDevice.fromJson(item));
     }
 
     // Validate optional monitorSync section before committing anything.
@@ -981,27 +904,13 @@ class RoomController extends ChangeNotifier {
 
     // All validation passed — commit atomically.
     if (merge) {
-      final roomMap = {for (final r in _rooms) r.id: r};
-      for (final r in incomingRooms) {
-        roomMap[r.id] = r;
-      }
       final deviceMap = {for (final d in _devices) d.id: d};
       for (final d in incomingDevices) {
         deviceMap[d.id] = d;
       }
-      final sceneMap = {for (final s in _scenes) s.id: s};
-      for (final s in incomingScenes) {
-        sceneMap[s.id] = s;
-      }
-      _rooms = roomMap.values.toList()
-        ..sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
       _devices = deviceMap.values.toList();
-      _scenes = sceneMap.values.toList();
     } else {
-      _rooms = incomingRooms
-        ..sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
       _devices = incomingDevices;
-      _scenes = incomingScenes;
     }
 
     if (incomingEffects != null) {

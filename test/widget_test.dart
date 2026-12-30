@@ -6,7 +6,7 @@ import 'package:lumis/data/registry/device_registry.dart';
 import 'package:lumis/features/lights/lights_controller.dart';
 
 void main() {
-  testWidgets('Lumis starts empty with Scan LAN and Add Device actions',
+  testWidgets('Lumis opens on Effects with System device management',
       (WidgetTester tester) async {
     final controller = RoomController(
       registry: InMemoryDeviceRegistry(),
@@ -19,10 +19,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Lumis'), findsOneWidget);
-    expect(find.text('No rooms or lights yet'), findsOneWidget);
-    expect(find.text('Create Room'), findsOneWidget);
-    expect(find.text('Scan LAN'), findsOneWidget);
-    expect(find.text('Add Device'), findsOneWidget);
+    expect(find.text('Audio-Reactive Stream'), findsOneWidget);
 
     await controller.addRoom('Desk');
     await controller.addDevice(
@@ -37,17 +34,10 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('Desk'), findsWidgets);
-    expect(find.text('0 of 1 on'), findsOneWidget);
-    expect(find.text('Desk Strip'), findsOneWidget);
-
-    await tester.tap(find.text('Effects'));
-    await tester.pumpAndSettle();
-    expect(find.text('Audio-Reactive Stream'), findsOneWidget);
-
     await tester.tap(find.text('System'));
     await tester.pumpAndSettle();
     expect(find.text('QUICK ACTIONS'), findsOneWidget);
+    expect(find.text('Desk Strip'), findsOneWidget);
 
     await controller.engine.dispose();
     await controller.dispose();

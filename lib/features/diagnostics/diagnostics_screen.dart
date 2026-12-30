@@ -10,7 +10,6 @@ import '../../core/models/device.dart';
 import '../effects/monitor_sync_controller.dart';
 import '../lights/device_dialogs.dart';
 import '../lights/lights_controller.dart';
-import '../lights/lights_screen.dart';
 
 class DiagnosticsScreen extends StatelessWidget {
   const DiagnosticsScreen({
@@ -253,7 +252,10 @@ class DiagnosticsScreen extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
+                    Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 4,
                       children: [
                         Text(
                           'DEVICES ($onlineCount up · $offlineCount down)',
@@ -263,24 +265,50 @@ class DiagnosticsScreen extends StatelessWidget {
                                 letterSpacing: 1.2,
                               ),
                         ),
-                        const Spacer(),
-                        TextButton.icon(
-                          onPressed: devices.isEmpty
-                              ? null
-                              : () {
-                                  LumisHaptics.tick();
-                                  controller.probeAllDevices();
-                                },
-                          icon: const Icon(Icons.radar, size: 16),
-                          label: const Text('Probe all'),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            TextButton.icon(
+                              onPressed: () {
+                                LumisHaptics.tick();
+                                showScanLanDialog(
+                                  context,
+                                  controller: controller,
+                                );
+                              },
+                              icon: const Icon(Icons.wifi_find, size: 16),
+                              label: const Text('Scan'),
+                            ),
+                            TextButton.icon(
+                              onPressed: () {
+                                LumisHaptics.tick();
+                                showDeviceEditorDialog(
+                                  context,
+                                  controller: controller,
+                                );
+                              },
+                              icon: const Icon(Icons.add, size: 16),
+                              label: const Text('Add'),
+                            ),
+                            IconButton(
+                              tooltip: 'Probe all',
+                              onPressed: devices.isEmpty
+                                  ? null
+                                  : () {
+                                      LumisHaptics.tick();
+                                      controller.probeAllDevices();
+                                    },
+                              icon: const Icon(Icons.radar, size: 18),
+                            ),
+                          ],
                         ),
                       ],
                     ),
                     if (devices.isEmpty)
                       Padding(
-                        padding: EdgeInsets.only(bottom: 12),
+                        padding: const EdgeInsets.only(bottom: 12),
                         child: Text(
-                          'No devices registered locally yet.',
+                          'No devices registered yet. Tap Scan LAN or Add to configure a strip for Effects & Monitor Sync.',
                           style: TextStyle(
                             color: Theme.of(context).colorScheme.onSurfaceVariant,
                             fontSize: 13,
@@ -298,12 +326,50 @@ class DiagnosticsScreen extends StatelessWidget {
                             style: const TextStyle(fontWeight: FontWeight.w500),
                           ),
                           subtitle: Text(
-                            '${d.protocol.name.toUpperCase()} · ${d.host}:${d.effectivePort}',
+                            '${d.protocol.name.toUpperCase()} · ${d.host}:${d.effectivePort}'
+                            '${d.capabilities.supportsDdp ? ' · ${d.capabilities.pixelCount}px DDP' : ''}',
                             style: const TextStyle(fontSize: 12),
                           ),
-                          trailing: ReachabilityBadge(
-                            status: d.reachability,
-                            rttMs: d.lastRttMs,
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              ReachabilityBadge(
+                                status: d.reachability,
+                                rttMs: d.lastRttMs,
+                              ),
+                              IconButton(
+                                tooltip: 'Delete ${d.name}',
+                                visualDensity: VisualDensity.compact,
+                                icon: const Icon(Icons.delete_outline, size: 18),
+                                onPressed: () async {
+                                  final confirmed = await showDialog<bool>(
+                                    context: context,
+                                    builder: (ctx) => AlertDialog(
+                                      title: Text('Remove "${d.name}"?'),
+                                      content: const Text(
+                                        'This removes the device from Lumis on this network.',
+                                      ),
+                                      actions: [
+                                        TextButton(
+                                          onPressed: () =>
+                                              Navigator.pop(ctx, false),
+                                          child: const Text('Cancel'),
+                                        ),
+                                        FilledButton(
+                                          onPressed: () =>
+                                              Navigator.pop(ctx, true),
+                                          child: const Text('Remove'),
+                                        ),
+                                      ],
+                                    ),
+                                  );
+                                  if (confirmed == true) {
+                                    LumisHaptics.confirm();
+                                    await controller.removeDevice(d.id);
+                                  }
+                                },
+                              ),
+                            ],
                           ),
                           onTap: () => showDeviceEditorDialog(
                             context,
@@ -334,7 +400,7 @@ class DiagnosticsScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      'Export your rooms and devices as JSON to restore on a new device or share with family.',
+                      'Export your devices, effects, and Monitor Sync settings as JSON to restore on another device.',
                       style: TextStyle(
                         color: Theme.of(context).colorScheme.onSurfaceVariant,
                         fontSize: 12,
@@ -396,7 +462,7 @@ class DiagnosticsScreen extends StatelessWidget {
                       : 'Local LAN mode (offline-first)',
                 ),
                 subtitle: Text(
-                  '${controller.rooms.length} rooms · ${devices.length} devices stored locally',
+                  '${devices.length} devices stored locally',
                   style: const TextStyle(fontSize: 12),
                 ),
               ),
@@ -581,7 +647,7 @@ Future<void> _showImportDialog(
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          'Imported ${controller.rooms.length} rooms and ${controller.devices.length} devices',
+          'Imported ${controller.devices.length} devices',
         ),
         duration: const Duration(seconds: 2),
       ),
@@ -728,7 +794,7 @@ class _ImportBackupDialogState extends State<_ImportBackupDialog> {
                 maxLines: 8,
                 style: const TextStyle(fontFamily: 'monospace', fontSize: 11),
                 decoration: const InputDecoration(
-                  hintText: '{"rooms": [...], "devices": [...]}',
+                  hintText: '{"devices": [...], "effectSettings": {...}}',
                   border: OutlineInputBorder(),
                 ),
               ),

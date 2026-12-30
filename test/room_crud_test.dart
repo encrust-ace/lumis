@@ -141,17 +141,15 @@ void main() {
     await restored.init();
     final err = await restored.importRegistryJson(exported, merge: false);
     expect(err, isNull);
-    expect(restored.rooms.single.name, 'Desk');
     expect(restored.devices.single.name, 'Desk Strip');
 
-    // Merge import adds new room without dropping existing
+    // Merge import keeps existing devices while adding new ones
     final mergeErr = await restored.importRegistryJson(
-      '{"rooms":[{"id":"living","name":"Living","sortOrder":1}],"devices":[]}',
+      '{"devices":[{"id":"wiz_bed","name":"Bed Bulb","roomId":"general","protocol":"wiz","host":"192.168.1.55"}]}',
       merge: true,
     );
     expect(mergeErr, isNull);
-    expect(restored.rooms.length, 2);
-    expect(restored.devices.length, 1);
+    expect(restored.devices.length, 2);
 
     // Invalid JSON rejected cleanly
     expect(await restored.importRegistryJson('not json'), isNotNull);
@@ -185,8 +183,7 @@ void main() {
       contains('invalid port'),
     );
     // Original data remained untouched after all rejected imports
-    expect(restored.rooms.length, 2);
-    expect(restored.devices.length, 1);
+    expect(restored.devices.length, 2);
 
     // Full backup including monitorSync + effectSettings round-trips cleanly
     final msSrc = MonitorSyncController(enablePlatformChannels: false);

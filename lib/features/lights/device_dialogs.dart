@@ -5,6 +5,45 @@ import '../../core/haptics/lumis_haptics.dart';
 import '../../core/models/device.dart';
 import 'lights_controller.dart';
 
+/// Compact reachability dot + RTT pill shared across Effects & System views.
+class ReachabilityBadge extends StatelessWidget {
+  const ReachabilityBadge({
+    super.key,
+    required this.status,
+    this.rttMs,
+  });
+
+  final ReachabilityStatus status;
+  final int? rttMs;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final (color, label) = switch (status) {
+      ReachabilityStatus.lanOnly => (LumisTheme.okGreen, rttMs != null ? '${rttMs}ms' : 'LAN'),
+      ReachabilityStatus.reachable => (LumisTheme.okGreen, rttMs != null ? '${rttMs}ms' : 'Online'),
+      ReachabilityStatus.timeout => (LumisTheme.warnAmber, 'Timeout'),
+      ReachabilityStatus.offline => (LumisTheme.errRed, 'Offline'),
+      ReachabilityStatus.unknown => (scheme.onSurfaceVariant, '—'),
+    };
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 7,
+          height: 7,
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+        ),
+        const SizedBox(width: 5),
+        Text(
+          label,
+          style: TextStyle(fontSize: 11, color: color, fontWeight: FontWeight.w500),
+        ),
+      ],
+    );
+  }
+}
+
 /// Opens a dialog to create or rename a room.
 Future<void> showRoomEditorDialog(
   BuildContext context, {

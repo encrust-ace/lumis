@@ -10,7 +10,6 @@ import '../features/effects/effects_screen.dart';
 import '../features/effects/monitor_sync_controller.dart';
 import '../features/lights/device_dialogs.dart';
 import '../features/lights/lights_controller.dart';
-import '../features/lights/lights_screen.dart';
 import '../features/remote/remote_controller.dart';
 import '../features/remote/remote_screen.dart';
 import 'system_theme.dart';
@@ -289,13 +288,14 @@ class _LumisShellState extends State<_LumisShell> with WidgetsBindingObserver {
       builder: (context, _) {
         final wide = MediaQuery.sizeOf(context).width >= 760;
         final hasRemote = widget.remote != null;
-        final body = switch (_index) {
-          0 => LightsScreen(controller: widget.controller),
-          1 => EffectsScreen(
+        final systemIndex = hasRemote ? 2 : 1;
+        final safeIndex = _index > systemIndex ? systemIndex : _index;
+        final body = switch (safeIndex) {
+          0 => EffectsScreen(
             controller: widget.controller,
             monitorSync: widget.monitorSync,
           ),
-          2 when hasRemote => RemoteScreen(
+          1 when hasRemote => RemoteScreen(
             remote: widget.remote!,
             defaultHost: widget.monitorSync?.config.remoteHost ?? '',
           ),
@@ -304,7 +304,6 @@ class _LumisShellState extends State<_LumisShell> with WidgetsBindingObserver {
             monitorSync: widget.monitorSync,
           ),
         };
-        final systemIndex = hasRemote ? 3 : 2;
 
         return Scaffold(
           appBar: AppBar(
@@ -335,7 +334,7 @@ class _LumisShellState extends State<_LumisShell> with WidgetsBindingObserver {
                 ),
               ],
             ),
-            actions: _index == 0 && widget.controller.isLoaded
+            actions: safeIndex == systemIndex && widget.controller.isLoaded
                 ? [
                     IconButton(
                       tooltip: 'Scan LAN',
@@ -362,13 +361,13 @@ class _LumisShellState extends State<_LumisShell> with WidgetsBindingObserver {
                   ? Row(
                       children: [
                         NavigationRail(
-                          selectedIndex: _index,
+                          selectedIndex: safeIndex,
                           onDestinationSelected: (i) {
-                            if (i != _index) {
+                            if (i != safeIndex) {
                               LumisHaptics.tick();
-                              if (i == 0 || i == systemIndex) {
+                              if (i == systemIndex) {
                                 widget.controller.probeAllDevices();
-                              } else if (hasRemote && i == 2) {
+                              } else if (hasRemote && i == 1) {
                                 widget.remote?.checkConnection(silent: true);
                               }
                             }
@@ -376,11 +375,6 @@ class _LumisShellState extends State<_LumisShell> with WidgetsBindingObserver {
                           },
                           labelType: NavigationRailLabelType.all,
                           destinations: [
-                            const NavigationRailDestination(
-                              icon: Icon(Icons.lightbulb_outline),
-                              selectedIcon: Icon(Icons.lightbulb),
-                              label: Text('Lights'),
-                            ),
                             const NavigationRailDestination(
                               icon: Icon(Icons.graphic_eq_outlined),
                               selectedIcon: Icon(Icons.graphic_eq),
@@ -408,24 +402,19 @@ class _LumisShellState extends State<_LumisShell> with WidgetsBindingObserver {
           bottomNavigationBar: wide
               ? null
               : NavigationBar(
-                  selectedIndex: _index,
+                  selectedIndex: safeIndex,
                   onDestinationSelected: (i) {
-                    if (i != _index) {
+                    if (i != safeIndex) {
                       LumisHaptics.tick();
-                      if (i == 0 || i == systemIndex) {
+                      if (i == systemIndex) {
                         widget.controller.probeAllDevices();
-                      } else if (hasRemote && i == 2) {
+                      } else if (hasRemote && i == 1) {
                         widget.remote?.checkConnection(silent: true);
                       }
                     }
                     setState(() => _index = i);
                   },
                   destinations: [
-                    const NavigationDestination(
-                      icon: Icon(Icons.lightbulb_outline),
-                      selectedIcon: Icon(Icons.lightbulb),
-                      label: 'Lights',
-                    ),
                     const NavigationDestination(
                       icon: Icon(Icons.graphic_eq_outlined),
                       selectedIcon: Icon(Icons.graphic_eq),
