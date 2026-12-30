@@ -170,6 +170,36 @@ class MonitorSyncController extends ChangeNotifier {
   // Sync Zone Target CRUD
   // ---------------------------------------------------------------------------
 
+  /// Keeps Monitor Sync target hosts/names/protocols in sync with live edits
+  /// made in the Lights tab (e.g. DHCP IP changes, manual IP edits, renames).
+  void syncFromDevices(List<LightDevice> devices) {
+    if (_config.targets.isEmpty || devices.isEmpty) return;
+    final byId = {for (final d in devices) d.id: d};
+    var changed = false;
+    final updated = _config.targets.map((t) {
+      final d = byId[t.deviceId];
+      if (d == null) return t;
+      if (d.host == t.host && d.name == t.name) {
+        return t;
+      }
+      changed = true;
+      return t.copyWith(
+        host: d.host,
+        name: d.name,
+      );
+    }).toList(growable: false);
+    if (!changed) return;
+    final firstWled = updated.where((t) => t.protocol == LightProtocol.wled);
+    unawaited(
+      updateConfig(
+        _config.copyWith(
+          targets: updated,
+          wledIp: firstWled.isNotEmpty ? firstWled.first.host : _config.wledIp,
+        ),
+      ),
+    );
+  }
+
   Future<void> addOrUpdateTarget(SyncZoneTarget target) async {
     final list = List<SyncZoneTarget>.from(_config.targets);
     final idx = list.indexWhere((t) => t.deviceId == target.deviceId);

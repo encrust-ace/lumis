@@ -97,11 +97,13 @@ class _LumisShellState extends State<_LumisShell> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     widget.controller.engine.onStatusNotificationAction =
         _handleStatusNotificationAction;
+    widget.controller.addListener(_syncMonitorHosts);
     widget.controller.engine.telemetry.addListener(_syncStatusNotification);
     widget.monitorSync?.addListener(_syncVideoPriority);
     widget.monitorSync?.addListener(_syncStatusNotification);
     widget.remote?.addListener(_syncRemoteSse);
     widget.remote?.addListener(_syncStatusNotification);
+    _syncMonitorHosts();
     _syncVideoPriority();
     _syncStatusNotification();
     if (!Platform.isLinux) {
@@ -113,6 +115,7 @@ class _LumisShellState extends State<_LumisShell> with WidgetsBindingObserver {
   void dispose() {
     _beaconSocket?.close();
     _beaconSocket = null;
+    widget.controller.removeListener(_syncMonitorHosts);
     widget.controller.engine.telemetry.removeListener(_syncStatusNotification);
     widget.monitorSync?.removeListener(_syncVideoPriority);
     widget.monitorSync?.removeListener(_syncStatusNotification);
@@ -120,6 +123,10 @@ class _LumisShellState extends State<_LumisShell> with WidgetsBindingObserver {
     widget.remote?.removeListener(_syncStatusNotification);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  void _syncMonitorHosts() {
+    widget.monitorSync?.syncFromDevices(widget.controller.devices);
   }
 
   void _syncStatusNotification() {
