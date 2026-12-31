@@ -173,6 +173,7 @@ class _LinuxMonitorSyncCardState extends State<_LinuxMonitorSyncCard> {
                 _SyncedZoneTile(
                   target: t,
                   displayName: _displayNameFor(widget.roomController, t),
+                  ledCount: _ledCountFor(widget.roomController, t),
                   previewRgb: ms.running ? ms.previewFor(t.deviceId) : null,
                   onToggle: (v) {
                     LumisHaptics.toggle();
@@ -444,10 +445,20 @@ String _displayNameFor(RoomController rc, SyncZoneTarget target) {
   return target.name;
 }
 
+int _ledCountFor(RoomController rc, SyncZoneTarget target) {
+  for (final d in rc.devices) {
+    if (d.id == target.deviceId && d.capabilities.supportsDdp) {
+      return d.capabilities.pixelCount;
+    }
+  }
+  return target.ledCount;
+}
+
 class _SyncedZoneTile extends StatelessWidget {
   const _SyncedZoneTile({
     required this.target,
     required this.displayName,
+    required this.ledCount,
     required this.previewRgb,
     required this.onToggle,
     required this.onEdit,
@@ -456,6 +467,7 @@ class _SyncedZoneTile extends StatelessWidget {
 
   final SyncZoneTarget target;
   final String displayName;
+  final int ledCount;
   final Uint8List? previewRgb;
   final ValueChanged<bool> onToggle;
   final VoidCallback onEdit;
@@ -490,7 +502,7 @@ class _SyncedZoneTile extends StatelessWidget {
                       ),
                       Text(
                         '${target.role.label} · ${(target.brightnessScale * 100).round()}%'
-                        ' · ${target.ledCount}px',
+                        ' · ${ledCount}px',
                         style: TextStyle(
                           color: Theme.of(context).colorScheme.onSurfaceVariant,
                           fontSize: 11,
@@ -996,6 +1008,7 @@ class _AndroidRemoteMonitorSyncCardState
                   _SyncedZoneTile(
                     target: t,
                     displayName: _displayNameFor(widget.roomController, t),
+                    ledCount: _ledCountFor(widget.roomController, t),
                     previewRgb: null,
                     onToggle: (v) {
                       LumisHaptics.toggle();
