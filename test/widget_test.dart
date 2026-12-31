@@ -21,12 +21,10 @@ void main() {
     expect(find.text('Lumis'), findsOneWidget);
     expect(find.text('Audio-Reactive Stream'), findsOneWidget);
 
-    await controller.addRoom('Desk');
     await controller.addDevice(
       const LightDevice(
         id: 'wled_desk',
         name: 'Desk Strip',
-        roomId: 'desk',
         protocol: LightProtocol.wled,
         host: '192.168.1.41',
         capabilities: DeviceCapabilities(supportsDdp: true, pixelCount: 60),

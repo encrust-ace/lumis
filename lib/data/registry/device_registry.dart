@@ -2,50 +2,35 @@ import 'dart:convert';
 import 'dart:io';
 
 import '../../core/models/device.dart';
-import '../../core/models/scene.dart';
 
 /// Immutable snapshot of the local-first lighting inventory.
 class RegistrySnapshot {
   const RegistrySnapshot({
-    required this.rooms,
     required this.devices,
-    required this.scenes,
     this.schemaVersion = 1,
     this.savedAt,
   });
 
   final int schemaVersion;
-  final List<RoomRecord> rooms;
   final List<LightDevice> devices;
-  final List<ScenePreset> scenes;
   final DateTime? savedAt;
 
-  factory RegistrySnapshot.empty() => const RegistrySnapshot(
-        rooms: [],
-        devices: [],
-        scenes: [],
-      );
+  factory RegistrySnapshot.empty() => const RegistrySnapshot(devices: []);
 
   RegistrySnapshot copyWith({
-    List<RoomRecord>? rooms,
     List<LightDevice>? devices,
-    List<ScenePreset>? scenes,
     DateTime? savedAt,
   }) =>
       RegistrySnapshot(
         schemaVersion: schemaVersion,
-        rooms: rooms ?? this.rooms,
         devices: devices ?? this.devices,
-        scenes: scenes ?? this.scenes,
         savedAt: savedAt ?? this.savedAt,
       );
 
   Map<String, dynamic> toJson() => {
         'schemaVersion': schemaVersion,
         'savedAt': (savedAt ?? DateTime.now()).toIso8601String(),
-        'rooms': rooms.map((r) => r.toJson()).toList(),
         'devices': devices.map((d) => d.toJson()).toList(),
-        'scenes': scenes.map((s) => s.toJson()).toList(),
       };
 
   factory RegistrySnapshot.fromJson(Map<String, dynamic> json) =>
@@ -54,14 +39,8 @@ class RegistrySnapshot {
         savedAt: json['savedAt'] is String
             ? DateTime.tryParse(json['savedAt'] as String)
             : null,
-        rooms: (json['rooms'] as List? ?? const [])
-            .map((e) => RoomRecord.fromJson(e as Map<String, dynamic>))
-            .toList(),
         devices: (json['devices'] as List? ?? const [])
             .map((e) => LightDevice.fromJson(e as Map<String, dynamic>))
-            .toList(),
-        scenes: (json['scenes'] as List? ?? const [])
-            .map((e) => ScenePreset.fromJson(e as Map<String, dynamic>))
             .toList(),
       );
 }

@@ -83,9 +83,7 @@ class DiagnosticsScreen extends StatelessWidget {
                                 ? null
                                 : () async {
                                     LumisHaptics.toggle();
-                                    for (final r in controller.rooms) {
-                                      await controller.setRoomPower(r.id, true);
-                                    }
+                                    await controller.setAllPower(true);
                                   },
                             icon: const Icon(Icons.lightbulb, size: 16),
                             label: const Text('All On'),
@@ -99,12 +97,7 @@ class DiagnosticsScreen extends StatelessWidget {
                                 : () async {
                                     LumisHaptics.toggle();
                                     await controller.engine.stop();
-                                    for (final r in controller.rooms) {
-                                      await controller.setRoomPower(
-                                        r.id,
-                                        false,
-                                      );
-                                    }
+                                    await controller.setAllPower(false);
                                   },
                             icon: const Icon(
                               Icons.power_settings_new,

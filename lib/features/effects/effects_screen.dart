@@ -33,13 +33,6 @@ class EffectsScreen extends StatelessWidget {
   final RoomController controller;
   final MonitorSyncController? monitorSync;
 
-  String _roomNameFor(String roomId) {
-    for (final r in controller.rooms) {
-      if (r.id == roomId) return r.name;
-    }
-    return 'Unassigned';
-  }
-
   @override
   Widget build(BuildContext context) {
     final hasVideoTab = monitorSync != null;
@@ -788,7 +781,6 @@ class EffectsScreen extends StatelessWidget {
               for (final d in allDdpDevices) ...[
                 _TargetDeviceCard(
                   device: d,
-                  roomName: _roomNameFor(d.roomId),
                   claimedByVideoSync: videoClaimedIds.contains(d.id),
                   onToggle: (v) {
                     LumisHaptics.toggle();
@@ -899,13 +891,11 @@ class _StatusBanner extends StatelessWidget {
 class _TargetDeviceCard extends StatelessWidget {
   const _TargetDeviceCard({
     required this.device,
-    required this.roomName,
     required this.onToggle,
     this.claimedByVideoSync = false,
   });
 
   final LightDevice device;
-  final String roomName;
   final ValueChanged<bool> onToggle;
   final bool claimedByVideoSync;
 
@@ -924,7 +914,7 @@ class _TargetDeviceCard extends StatelessWidget {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Text(
-                '$roomName · ${device.host}:${device.ddpPort} · ${device.capabilities.pixelCount}px',
+                '${device.host}:${device.ddpPort} · ${device.capabilities.pixelCount}px',
               ),
               if (claimedByVideoSync && device.streamingEnabled)
                 Container(

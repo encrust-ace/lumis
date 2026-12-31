@@ -12,17 +12,9 @@ CREATE TABLE IF NOT EXISTS schema_meta (
 
 INSERT OR IGNORE INTO schema_meta (key, value) VALUES ('schema_version', '1');
 
-CREATE TABLE IF NOT EXISTS rooms (
-  id         TEXT PRIMARY KEY,
-  name       TEXT NOT NULL,
-  sort_order INTEGER NOT NULL DEFAULT 0,
-  created_at INTEGER NOT NULL DEFAULT (strftime('%s', 'now'))
-);
-
 CREATE TABLE IF NOT EXISTS devices (
   id                TEXT PRIMARY KEY,
   name              TEXT NOT NULL,
-  room_id           TEXT NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
   protocol          TEXT NOT NULL CHECK (protocol IN ('wled', 'esphome', 'mock')),
   host              TEXT NOT NULL,
   port              INTEGER,
@@ -41,7 +33,6 @@ CREATE TABLE IF NOT EXISTS devices (
   updated_at        INTEGER NOT NULL DEFAULT (strftime('%s', 'now'))
 );
 
-CREATE INDEX IF NOT EXISTS idx_devices_room_id ON devices(room_id);
 CREATE INDEX IF NOT EXISTS idx_devices_protocol ON devices(protocol);
 
 CREATE TABLE IF NOT EXISTS device_state (
@@ -56,20 +47,6 @@ CREATE TABLE IF NOT EXISTS device_state (
   effect_id          INTEGER,
   updated_at         INTEGER NOT NULL DEFAULT (strftime('%s', 'now'))
 );
-
-CREATE TABLE IF NOT EXISTS scenes (
-  id                TEXT PRIMARY KEY,
-  name              TEXT NOT NULL,
-  room_id           TEXT NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
-  color_r           INTEGER NOT NULL CHECK (color_r BETWEEN 0 AND 255),
-  color_g           INTEGER NOT NULL CHECK (color_g BETWEEN 0 AND 255),
-  color_b           INTEGER NOT NULL CHECK (color_b BETWEEN 0 AND 255),
-  brightness        INTEGER NOT NULL DEFAULT 200 CHECK (brightness BETWEEN 0 AND 255),
-  color_temp_kelvin INTEGER NOT NULL DEFAULT 3000,
-  effect_mode       TEXT NOT NULL DEFAULT 'off'
-);
-
-CREATE INDEX IF NOT EXISTS idx_scenes_room_id ON scenes(room_id);
 
 CREATE TABLE IF NOT EXISTS stream_telemetry (
   id              INTEGER PRIMARY KEY AUTOINCREMENT,

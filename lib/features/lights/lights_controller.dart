@@ -39,10 +39,7 @@ class RoomController extends ChangeNotifier {
   final LanScanner _scanner;
   final Map<LightProtocol, LightDriver> _drivers;
 
-  List<RoomRecord> _rooms = const [];
   List<LightDevice> _devices = const [];
-  List<ScenePreset> _scenes = const [];
-  String _selectedRoomId = '';
   bool _loaded = false;
   bool _haReachable = false;
   bool _probing = false;
@@ -66,10 +63,7 @@ class RoomController extends ChangeNotifier {
   VoidCallback? onLocalConfigChanged;
   void Function(String deviceId, LightState state)? onLocalDeviceStateChanged;
 
-  List<RoomRecord> get rooms => _rooms;
   List<LightDevice> get devices => _devices;
-  List<ScenePreset> get scenes => _scenes;
-  String get selectedRoomId => _selectedRoomId;
   bool get isLoaded => _loaded;
   bool get haReachable => _haReachable;
   int get targetFps => _targetFps;
@@ -87,12 +81,6 @@ class RoomController extends ChangeNotifier {
   double get speed => _speed;
 
   LumisEngineController get engine => _engine;
-
-  List<LightDevice> devicesForRoom(String roomId) =>
-      _devices.where((d) => d.roomId == roomId).toList(growable: false);
-
-  List<ScenePreset> scenesForRoom(String roomId) =>
-      _scenes.where((s) => s.roomId == roomId).toList(growable: false);
 
   int _effectsTabIndex = 0;
   Set<String> _videoSyncDeviceIds = const {};
@@ -155,13 +143,7 @@ class RoomController extends ChangeNotifier {
   Future<void> init() async {
     final stored = await _registry.load();
     final snapshot = stored ?? RegistrySnapshot.empty();
-    _rooms = [...snapshot.rooms]
-      ..sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
     _devices = [...snapshot.devices];
-    _scenes = [...snapshot.scenes];
-    if (_rooms.isNotEmpty) {
-      _selectedRoomId = _rooms.first.id;
-    }
     _loaded = true;
     notifyListeners();
 
@@ -197,115 +179,36 @@ class RoomController extends ChangeNotifier {
   }
 
   // ---------------------------------------------------------------------------
-  // Room CRUD
-  // ---------------------------------------------------------------------------
-
-  void selectRoom(String roomId) {
-    if (_selectedRoomId == roomId) return;
-    _selectedRoomId = roomId;
-    notifyListeners();
-  }
-
-  Future<RoomRecord> addRoom(String name) async {
-    final trimmed = name.trim();
-    final slug = _slugify(trimmed.isEmpty ? 'room' : trimmed);
-    var id = slug;
-    var n = 2;
-    while (_rooms.any((r) => r.id == id)) {
-      id = '${slug}_$n';
-      n++;
-    }
-    final room = RoomRecord(
-      id: id,
-      name: trimmed.isEmpty ? 'Room ${_rooms.length + 1}' : trimmed,
-      sortOrder: _rooms.length,
-    );
-    _rooms = [..._rooms, room];
-    _selectedRoomId = room.id;
-    _markConfigChanged();
-    notifyListeners();
-    await _persist();
-    return room;
-  }
-
-  Future<void> renameRoom(String roomId, String newName) async {
-    final trimmed = newName.trim();
-    if (trimmed.isEmpty) return;
-    _rooms = _rooms
-        .map(
-          (r) => r.id == roomId
-              ? RoomRecord(id: r.id, name: trimmed, sortOrder: r.sortOrder)
-              : r,
-        )
-        .toList(growable: false);
-    _markConfigChanged();
-    notifyListeners();
-    await _persist();
-  }
-
-  Future<void> removeRoom(String roomId) async {
-    _rooms = _rooms.where((r) => r.id != roomId).toList(growable: false);
-    _devices = _devices
-        .where((d) => d.roomId != roomId)
-        .toList(growable: false);
-    _scenes = _scenes.where((s) => s.roomId != roomId).toList(growable: false);
-    if (_selectedRoomId == roomId) {
-      _selectedRoomId = _rooms.isNotEmpty ? _rooms.first.id : '';
-    }
-    _engine.configure(targets: streamTargets);
-    _markConfigChanged();
-    notifyListeners();
-    await _persist();
-  }
-
-  /// Ensures at least one room exists (creating a default room if empty).
-  Future<RoomRecord> ensureDefaultRoom() async {
-    if (_rooms.isNotEmpty) {
-      final selected = _rooms.where((r) => r.id == _selectedRoomId);
-      return selected.isNotEmpty ? selected.first : _rooms.first;
-    }
-    return addRoom('General');
-  }
-
-  // ---------------------------------------------------------------------------
   // Device CRUD & LAN Scan
   // ---------------------------------------------------------------------------
 
   Future<void> addDevice(LightDevice device) async {
-    var targetRoomId = device.roomId;
-    if (!_rooms.any((r) => r.id == targetRoomId)) {
-      final room = await ensureDefaultRoom();
-      targetRoomId = room.id;
-    }
     var id = device.id;
     var n = 2;
     while (_devices.any((d) => d.id == id)) {
       id = '${device.id}_$n';
       n++;
     }
-    final normalized = device.copyWith(roomId: targetRoomId);
     final toSave = id == device.id
-        ? normalized
+        ? device
         : LightDevice(
             id: id,
-            name: normalized.name,
-            roomId: normalized.roomId,
-            protocol: normalized.protocol,
-            host: normalized.host,
-            port: normalized.port,
-            macAddress: normalized.macAddress,
-            mdnsName: normalized.mdnsName,
-            capabilities: normalized.capabilities,
-            state: normalized.state,
-            reachability: normalized.reachability,
-            lastRttMs: normalized.lastRttMs,
-            lastSeenAt: normalized.lastSeenAt,
-            haEntityId: normalized.haEntityId,
-            streamingEnabled: normalized.streamingEnabled,
+            name: device.name,
+            protocol: device.protocol,
+            host: device.host,
+            port: device.port,
+            macAddress: device.macAddress,
+            mdnsName: device.mdnsName,
+            capabilities: device.capabilities,
+            state: device.state,
+            reachability: device.reachability,
+            lastRttMs: device.lastRttMs,
+            lastSeenAt: device.lastSeenAt,
+            haEntityId: device.haEntityId,
+            streamingEnabled: device.streamingEnabled,
           );
 
     _devices = [..._devices, toSave];
-    _selectedRoomId = toSave.roomId;
     _engine.configure(targets: streamTargets);
     _markConfigChanged();
     notifyListeners();
@@ -332,24 +235,7 @@ class RoomController extends ChangeNotifier {
     await _persist();
   }
 
-  /// Moves a device to [targetRoomId] (creating the room isn't needed if it
-  /// already exists) and persists immediately.
-  Future<void> moveDeviceToRoom(String deviceId, String targetRoomId) async {
-    if (!_rooms.any((r) => r.id == targetRoomId)) return;
-    _updateDevice(deviceId, (d) => d.copyWith(roomId: targetRoomId));
-    _markConfigChanged();
-    await _persist();
-  }
-
-  /// Turns every device in [roomId] on or off together.
-  Future<void> setRoomPower(String roomId, bool on) async {
-    final targets = devicesForRoom(roomId);
-    for (final d in targets) {
-      await _dispatch(d.id, LightCommand(power: on));
-    }
-  }
-
-  /// Turns every device across all rooms on or off together.
+  /// Turns every registered device on or off together.
   Future<void> setAllPower(bool on) async {
     for (final d in _devices) {
       await _dispatch(d.id, LightCommand(power: on));
@@ -359,11 +245,7 @@ class RoomController extends ChangeNotifier {
   Future<List<LightDevice>> scanLan({
     void Function(LanScanProgress progress)? onProgress,
   }) async {
-    final defaultRoomId = _selectedRoomId.isNotEmpty
-        ? _selectedRoomId
-        : 'general';
     return _scanner.scan(
-      defaultRoomId: defaultRoomId,
       existing: _devices,
       onProgress: onProgress,
     );
@@ -431,26 +313,6 @@ class RoomController extends ChangeNotifier {
         device.id,
         LightCommand(power: true, effectId: effectId),
       );
-
-  Future<void> applyScene(ScenePreset scene) async {
-    final roomDevices = devicesForRoom(scene.roomId);
-    for (final device in roomDevices) {
-      await _dispatch(
-        device.id,
-        LightCommand(
-          power: true,
-          brightness: scene.brightness,
-          color: scene.color,
-          colorTempKelvin: scene.colorTempKelvin,
-        ),
-      );
-    }
-    if (scene.effectMode != EffectMode.off) {
-      setEffectMode(scene.effectMode);
-      setEffectColor(scene.color);
-      _engine.start();
-    }
-  }
 
   /// Refreshes live state (power, brightness, color, effect, reachability)
   /// from all registered devices directly over LAN.
@@ -752,17 +614,10 @@ class RoomController extends ChangeNotifier {
 
   Future<void> _persist() => _registry.save(
     RegistrySnapshot(
-      rooms: _rooms,
       devices: _devices,
-      scenes: _scenes,
       savedAt: DateTime.now(),
     ),
   );
-
-  static String _slugify(String input) => input
-      .toLowerCase()
-      .replaceAll(RegExp(r'[^a-z0-9]+'), '_')
-      .replaceAll(RegExp(r'^_+|_+$'), '');
 
   /// Exports the local-first Lumis config (devices, effect settings, and
   /// Monitor Sync config) as pretty-printed JSON.
@@ -1030,12 +885,6 @@ class RoomController extends ChangeNotifier {
           incomingEffects['effectColor'] as List,
         );
       }
-    }
-
-    if (_rooms.isEmpty) {
-      _selectedRoomId = '';
-    } else if (!_rooms.any((r) => r.id == _selectedRoomId)) {
-      _selectedRoomId = _rooms.first.id;
     }
 
     _engine.configure(

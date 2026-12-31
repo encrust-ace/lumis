@@ -35,7 +35,6 @@ class LanScanner {
   }
 
   Future<List<LightDevice>> scan({
-    required String defaultRoomId,
     List<LightDevice> existing = const [],
     Duration wizTimeout = const Duration(milliseconds: 1200),
     Duration wledHttpTimeout = const Duration(milliseconds: 450),
@@ -102,7 +101,6 @@ class LanScanner {
           final found = await _probeWledOrEspHome(
             client: client,
             host: ip,
-            defaultRoomId: defaultRoomId,
             timeout: wledHttpTimeout,
           );
           if (found != null) {
@@ -273,7 +271,6 @@ class LanScanner {
   Future<LightDevice?> _probeWledOrEspHome({
     required HttpClient client,
     required String host,
-    required String defaultRoomId,
     required Duration timeout,
   }) async {
     final sw = Stopwatch()..start();
@@ -302,7 +299,6 @@ class LanScanner {
             return LightDevice(
               id: id,
               name: (name != null && name.isNotEmpty) ? name : 'WLED ($host)',
-              roomId: defaultRoomId,
               protocol: LightProtocol.wled,
               host: host,
               port: 80,
@@ -332,7 +328,6 @@ class LanScanner {
       return await _probeEspHome(
         client: client,
         host: host,
-        defaultRoomId: defaultRoomId,
         timeout: timeout,
       );
     } catch (_) {
@@ -343,7 +338,6 @@ class LanScanner {
   Future<LightDevice?> _probeEspHome({
     required HttpClient client,
     required String host,
-    required String defaultRoomId,
     required Duration timeout,
   }) async {
     final sw = Stopwatch()..start();
@@ -383,7 +377,6 @@ class LanScanner {
       return LightDevice(
         id: id,
         name: friendlyName,
-        roomId: defaultRoomId,
         protocol: LightProtocol.esphome,
         host: host,
         port: 80,

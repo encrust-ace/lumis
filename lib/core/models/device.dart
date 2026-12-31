@@ -139,37 +139,11 @@ class LightState {
       );
 }
 
-/// Room grouping persisted in the local registry.
-class RoomRecord {
-  const RoomRecord({
-    required this.id,
-    required this.name,
-    this.sortOrder = 0,
-  });
-
-  final String id;
-  final String name;
-  final int sortOrder;
-
-  Map<String, dynamic> toJson() => {
-        'id': id,
-        'name': name,
-        'sortOrder': sortOrder,
-      };
-
-  factory RoomRecord.fromJson(Map<String, dynamic> json) => RoomRecord(
-        id: json['id'] as String,
-        name: json['name'] as String,
-        sortOrder: (json['sortOrder'] as num?)?.toInt() ?? 0,
-      );
-}
-
 /// A physical or mock lighting device in the local-first registry.
 class LightDevice {
   const LightDevice({
     required this.id,
     required this.name,
-    required this.roomId,
     required this.protocol,
     required this.host,
     this.port,
@@ -186,7 +160,6 @@ class LightDevice {
 
   final String id;
   final String name;
-  final String roomId;
   final LightProtocol protocol;
   final String host;
   final int? port;
@@ -216,7 +189,6 @@ class LightDevice {
 
   LightDevice copyWith({
     String? name,
-    String? roomId,
     LightProtocol? protocol,
     String? host,
     int? port,
@@ -233,7 +205,6 @@ class LightDevice {
       LightDevice(
         id: id,
         name: name ?? this.name,
-        roomId: roomId ?? this.roomId,
         protocol: protocol ?? this.protocol,
         host: host ?? this.host,
         port: port ?? this.port,
@@ -251,7 +222,6 @@ class LightDevice {
   Map<String, dynamic> toJson() => {
         'id': id,
         'name': name,
-        'roomId': roomId,
         'protocol': protocol.name,
         'host': host,
         'port': port,
@@ -269,7 +239,6 @@ class LightDevice {
   factory LightDevice.fromJson(Map<String, dynamic> json) => LightDevice(
         id: json['id'] as String,
         name: json['name'] as String,
-        roomId: json['roomId'] as String,
         protocol: LightProtocol.fromName(json['protocol'] as String? ?? 'mock'),
         host: json['host'] as String? ?? '127.0.0.1',
         port: (json['port'] as num?)?.toInt(),

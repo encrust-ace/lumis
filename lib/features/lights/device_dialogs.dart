@@ -44,82 +44,6 @@ class ReachabilityBadge extends StatelessWidget {
   }
 }
 
-/// Opens a dialog to create or rename a room.
-Future<void> showRoomEditorDialog(
-  BuildContext context, {
-  required RoomController controller,
-  RoomRecord? existing,
-}) async {
-  final result = await showDialog<String>(
-    context: context,
-    builder: (_) => _RoomEditorDialog(
-      title: existing == null ? 'Add Room' : 'Rename Room',
-      confirmLabel: existing == null ? 'Add' : 'Save',
-      initialName: existing?.name ?? '',
-    ),
-  );
-  if (result == null || result.isEmpty) return;
-  if (existing == null) {
-    await controller.addRoom(result);
-  } else {
-    await controller.renameRoom(existing.id, result);
-  }
-}
-
-class _RoomEditorDialog extends StatefulWidget {
-  const _RoomEditorDialog({
-    required this.title,
-    required this.confirmLabel,
-    this.initialName = '',
-  });
-
-  final String title;
-  final String confirmLabel;
-  final String initialName;
-
-  @override
-  State<_RoomEditorDialog> createState() => _RoomEditorDialogState();
-}
-
-class _RoomEditorDialogState extends State<_RoomEditorDialog> {
-  late final TextEditingController _textCtrl =
-      TextEditingController(text: widget.initialName);
-
-  @override
-  void dispose() {
-    _textCtrl.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      insetPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 24),
-      contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-      title: Text(widget.title),
-      content: TextField(
-        controller: _textCtrl,
-        autofocus: true,
-        decoration: const InputDecoration(
-          labelText: 'Room name',
-          hintText: 'e.g. Desk, Living Room, Bedroom',
-        ),
-        onSubmitted: (v) => Navigator.pop(context, v.trim()),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.pop(context, _textCtrl.text.trim()),
-          child: Text(widget.confirmLabel),
-        ),
-      ],
-    );
-  }
-}
-
 /// Opens a dialog to add a new device or edit an existing one.
 Future<void> showDeviceEditorDialog(
   BuildContext context, {
@@ -163,10 +87,8 @@ class _DeviceEditorDialogState extends State<_DeviceEditorDialog> {
       TextEditingController(text: widget.existing?.macAddress ?? '');
   late final TextEditingController _haCtrl =
       TextEditingController(text: widget.existing?.haEntityId ?? '');
-  late final TextEditingController _newRoomCtrl = TextEditingController();
 
   late LightProtocol _protocol;
-  late String _roomId;
   late bool _streaming;
   late bool _supportsCct;
   String? _errorText;
@@ -177,11 +99,6 @@ class _DeviceEditorDialogState extends State<_DeviceEditorDialog> {
     final existing = widget.existing;
     _protocol = existing?.protocol ?? LightProtocol.wled;
     if (_protocol == LightProtocol.mock) _protocol = LightProtocol.wled;
-    final rooms = widget.controller.rooms;
-    _roomId = existing?.roomId ??
-        (widget.controller.selectedRoomId.isNotEmpty
-            ? widget.controller.selectedRoomId
-            : (rooms.isNotEmpty ? rooms.first.id : '__new__'));
     _streaming =
         existing?.streamingEnabled ?? (_protocol == LightProtocol.wled);
     _supportsCct =
@@ -196,7 +113,6 @@ class _DeviceEditorDialogState extends State<_DeviceEditorDialog> {
     _pixelsCtrl.dispose();
     _macCtrl.dispose();
     _haCtrl.dispose();
-    _newRoomCtrl.dispose();
     super.dispose();
   }
 
@@ -210,15 +126,6 @@ class _DeviceEditorDialogState extends State<_DeviceEditorDialog> {
     if (name.isEmpty) {
       setState(() => _errorText = 'Device name is required.');
       return;
-    }
-
-    var targetRoomId = _roomId;
-    if (targetRoomId == '__new__') {
-      final rName = _newRoomCtrl.text.trim();
-      final created = await widget.controller.addRoom(
-        rName.isEmpty ? 'General' : rName,
-      );
-      targetRoomId = created.id;
     }
 
     final parsedPort = int.tryParse(_portCtrl.text.trim());
@@ -237,7 +144,6 @@ class _DeviceEditorDialogState extends State<_DeviceEditorDialog> {
     final device = LightDevice(
       id: id,
       name: name,
-      roomId: targetRoomId,
       protocol: _protocol,
       host: host,
       port: parsedPort,
@@ -270,7 +176,6 @@ class _DeviceEditorDialogState extends State<_DeviceEditorDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final rooms = widget.controller.rooms;
     final isWled = _protocol == LightProtocol.wled;
     final isEspHome = _protocol == LightProtocol.esphome;
     const defaultPort = 80;
@@ -328,33 +233,6 @@ class _DeviceEditorDialogState extends State<_DeviceEditorDialog> {
                   });
                 },
               ),
-              const SizedBox(height: 16),
-              DropdownMenu<String>(
-                initialSelection: _roomId,
-                expandedInsets: EdgeInsets.zero,
-                label: const Text('Room'),
-                dropdownMenuEntries: [
-                  for (final r in rooms)
-                    DropdownMenuEntry(value: r.id, label: r.name),
-                  const DropdownMenuEntry(
-                    value: '__new__',
-                    label: '+ New room…',
-                  ),
-                ],
-                onSelected: (v) {
-                  if (v != null) setState(() => _roomId = v);
-                },
-              ),
-              if (_roomId == '__new__') ...[
-                const SizedBox(height: 8),
-                TextField(
-                  controller: _newRoomCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'New room name',
-                    hintText: 'e.g. Studio',
-                  ),
-                ),
-              ],
               const SizedBox(height: 12),
               Row(
                 children: [
@@ -511,8 +389,7 @@ class _ScanLanDialogState extends State<_ScanLanDialog> {
   }
 
   Future<void> _addOne(LightDevice device) async {
-    final room = await widget.controller.ensureDefaultRoom();
-    await widget.controller.addDevice(device.copyWith(roomId: room.id));
+    await widget.controller.addDevice(device);
     LumisHaptics.confirm();
     if (!mounted) return;
     setState(() => _addedIds.add(device.id));
@@ -642,153 +519,4 @@ Future<bool> confirmRemoveDevice(
     ),
   );
   return result ?? false;
-}
-
-/// Confirmation dialog before removing a room and its assigned devices.
-Future<bool> confirmRemoveRoom(
-  BuildContext context,
-  RoomRecord room,
-  int deviceCount,
-) async {
-  final detail = deviceCount == 0
-      ? 'Delete room "${room.name}"?'
-      : 'Delete room "${room.name}" and its $deviceCount assigned '
-          'device${deviceCount == 1 ? '' : 's'}?';
-  final result = await showDialog<bool>(
-    context: context,
-    builder: (ctx) => AlertDialog(
-      title: const Text('Delete room?'),
-      content: Text(detail),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(ctx, false),
-          child: const Text('Cancel'),
-        ),
-        FilledButton(
-          style: FilledButton.styleFrom(backgroundColor: LumisTheme.errRed),
-          onPressed: () {
-            LumisHaptics.destructive();
-            Navigator.pop(ctx, true);
-          },
-          child: const Text('Delete'),
-        ),
-      ],
-    ),
-  );
-  return result ?? false;
-}
-
-/// Clean modal picker to move a device to another room (or create a new room
-/// and move it in one step).
-Future<void> showMoveDeviceDialog(
-  BuildContext context, {
-  required RoomController controller,
-  required LightDevice device,
-}) async {
-  final movedTo = await showDialog<String>(
-    context: context,
-    builder: (ctx) => AlertDialog(
-      insetPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 24),
-      contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-      title: Text('Move "${device.name}"'),
-      content: SizedBox(
-        width: 400,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              'Choose a destination room',
-              style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 13),
-            ),
-            const SizedBox(height: 12),
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxHeight: 280),
-              child: ListView(
-                shrinkWrap: true,
-                children: [
-                  for (final room in controller.rooms) ...[
-                    ListTile(
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      selected: room.id == device.roomId,
-                      selectedTileColor:
-                          Theme.of(context).colorScheme.primary.withValues(alpha: 0.12),
-                      leading: Icon(
-                        room.id == device.roomId
-                            ? Icons.check_circle
-                            : Icons.meeting_room_outlined,
-                        color: room.id == device.roomId
-                            ? Theme.of(context).colorScheme.primary
-                            : Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
-                      title: Text(room.name),
-                      subtitle: Text(
-                        '${controller.devicesForRoom(room.id).length} devices',
-                        style: const TextStyle(fontSize: 12),
-                      ),
-                      onTap: () => Navigator.pop(ctx, room.id),
-                    ),
-                  ],
-                  const Divider(height: 16),
-                  ListTile(
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    leading: Icon(
-                      Icons.add_circle_outline,
-                      color: Theme.of(context).colorScheme.primary,
-                    ),
-                    title: const Text('New room & move here…'),
-                    onTap: () => Navigator.pop(ctx, '__new__'),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(ctx),
-          child: const Text('Cancel'),
-        ),
-      ],
-    ),
-  );
-
-  if (movedTo == null) return;
-  if (movedTo == '__new__') {
-    if (!context.mounted) return;
-    final newName = await showDialog<String>(
-      context: context,
-      builder: (_) => const _RoomEditorDialog(
-        title: 'New Room',
-        confirmLabel: 'Create & Move',
-      ),
-    );
-    if (newName == null || newName.isEmpty) return;
-    final created = await controller.addRoom(newName);
-    await controller.moveDeviceToRoom(device.id, created.id);
-    controller.selectRoom(created.id);
-    LumisHaptics.confirm();
-    if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Moved "${device.name}" to ${created.name}')),
-      );
-    }
-    return;
-  }
-
-  if (movedTo != device.roomId) {
-    final targetName = controller.rooms.firstWhere((r) => r.id == movedTo).name;
-    await controller.moveDeviceToRoom(device.id, movedTo);
-    LumisHaptics.confirm();
-    if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Moved "${device.name}" to $targetName')),
-      );
-    }
-  }
 }
