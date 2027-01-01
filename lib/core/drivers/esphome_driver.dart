@@ -70,7 +70,11 @@ class EspHomeDriver extends LightDriver {
       sub = res.transform(utf8.decoder).listen(
         (chunk) {
           buf.write(chunk);
-          if (buf.length > 4096 || buf.toString().contains('"id":"light-')) {
+          final s = buf.toString();
+          if (buf.length > 4096 ||
+              s.contains('"id":"light-') ||
+              s.contains('"id":"light/') ||
+              s.contains('"domain":"light"')) {
             if (!done.isCompleted) done.complete();
           }
         },

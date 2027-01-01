@@ -342,58 +342,65 @@ class LanScanner {
   }) async {
     final sw = Stopwatch()..start();
     try {
-      final espTimeout = const Duration(milliseconds: 1200);
-      final uri = Uri(scheme: 'http', host: host, port: 80, path: '/');
-      final req = await client.getUrl(uri).timeout(espTimeout);
-      req.persistentConnection = false;
-      final res = await req.close().timeout(espTimeout);
-      if (res.statusCode != 200) {
-        await res.drain<void>();
-        return null;
+      // Use a dedicated HttpClient with a relaxed connect timeout so the main
+      // subnet sweep's short connectionTimeout doesn't abort ESPHome nodes.
+      final espClient = HttpClient()
+        ..connectionTimeout = const Duration(milliseconds: 1500);
+      try {
+        final espTimeout = const Duration(milliseconds: 1500);
+        final uri = Uri(scheme: 'http', host: host, port: 80, path: '/');
+        final req = await espClient.getUrl(uri).timeout(espTimeout);
+        req.persistentConnection = false;
+        final res = await req.close().timeout(espTimeout);
+        if (res.statusCode != 200) {
+          await res.drain<void>();
+          return null;
+        }
+        final body =
+            await res.transform(utf8.decoder).join().timeout(espTimeout);
+        final htmlName = parseEspHomeName(body);
+        if (htmlName == null) return null;
+
+        // Give ESP8266/ESP32 web_server a short pause to recycle the TCP socket.
+        await Future<void>.delayed(const Duration(milliseconds: 150));
+        final sse = await _readEspHomeEventsSnippet(
+          espClient,
+          host,
+          window: const Duration(milliseconds: 2500),
+        );
+        final light = sse == null
+            ? null
+            : parseEspHomeLightFromEvents(sse, fallbackName: htmlName);
+        if (light == null) return null;
+
+        sw.stop();
+        final (lightSlug, friendlyName) = light;
+        final id =
+            'esphome_${host.replaceAll(RegExp(r'[^a-zA-Z0-9]'), '_')}_$lightSlug'
+                .replaceAll(RegExp(r'[^a-zA-Z0-9_]'), '_')
+                .toLowerCase();
+
+        return LightDevice(
+          id: id,
+          name: friendlyName,
+          protocol: LightProtocol.esphome,
+          host: host,
+          port: 80,
+          // Preserve exact case-sensitive ESPHome REST path (e.g. `light/Light`).
+          mdnsName: 'light/$lightSlug',
+          reachability: ReachabilityStatus.lanOnly,
+          lastRttMs: sw.elapsedMilliseconds,
+          lastSeenAt: DateTime.now(),
+          capabilities: const DeviceCapabilities(
+            supportsRgb: true,
+            supportsCct: true,
+            pixelCount: 1,
+          ),
+          state: const LightState(isOn: false, brightness: 180),
+        );
+      } finally {
+        espClient.close(force: true);
       }
-      final body = await res.transform(utf8.decoder).join().timeout(espTimeout);
-      final htmlName = parseEspHomeName(body);
-      if (htmlName == null) return null;
-
-      // Read a brief burst from ESPHome's SSE `/events` stream to verify that
-      // the node actually has a `light` entity and to grab its friendly name.
-      // Give ESP8266/ESP32 web_server a short pause to recycle the TCP socket.
-      await Future<void>.delayed(const Duration(milliseconds: 120));
-      final sse = await _readEspHomeEventsSnippet(
-        client,
-        host,
-        window: const Duration(milliseconds: 2000),
-      );
-      final light = sse == null
-          ? null
-          : parseEspHomeLightFromEvents(sse, fallbackName: htmlName);
-      if (light == null) return null;
-
-      sw.stop();
-      final (lightSlug, friendlyName) = light;
-      final id =
-          'esphome_${host.replaceAll(RegExp(r'[^a-zA-Z0-9]'), '_')}_$lightSlug'
-              .replaceAll(RegExp(r'[^a-zA-Z0-9_]'), '_')
-              .toLowerCase();
-
-      return LightDevice(
-        id: id,
-        name: friendlyName,
-        protocol: LightProtocol.esphome,
-        host: host,
-        port: 80,
-        // Preserve exact case-sensitive ESPHome REST path (e.g. `light/Light`).
-        mdnsName: 'light/$lightSlug',
-        reachability: ReachabilityStatus.lanOnly,
-        lastRttMs: sw.elapsedMilliseconds,
-        lastSeenAt: DateTime.now(),
-        capabilities: const DeviceCapabilities(
-          supportsRgb: true,
-          supportsCct: true,
-          pixelCount: 1,
-        ),
-        state: const LightState(isOn: false, brightness: 180),
-      );
     } catch (_) {
       return null;
     }
@@ -420,7 +427,11 @@ class LanScanner {
       sub = res.transform(utf8.decoder).listen(
         (chunk) {
           buf.write(chunk);
-          if ((buf.length > 16384 || buf.toString().contains('"id":"light-')) &&
+          final s = buf.toString();
+          if ((buf.length > 16384 ||
+                  s.contains('"id":"light-') ||
+                  s.contains('"id":"light/') ||
+                  s.contains('"domain":"light"')) &&
               !done.isCompleted) {
             done.complete();
           }
