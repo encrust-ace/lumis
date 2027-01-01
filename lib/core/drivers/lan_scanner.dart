@@ -278,50 +278,56 @@ class LanScanner {
       final uri = Uri(scheme: 'http', host: host, port: 80, path: '/json/info');
       final req = await client.getUrl(uri).timeout(timeout);
       req.persistentConnection = false;
-      final res = await req.close().timeout(timeout);
-      if (res.statusCode == 200) {
-        final body = await res.transform(utf8.decoder).join().timeout(timeout);
-        sw.stop();
-        try {
-          final json = jsonDecode(body);
-          if (json is Map<String, dynamic> &&
-              json.containsKey('leds') &&
-              json.containsKey('ver')) {
-            final leds = json['leds'];
-            final count = (leds is Map && leds['count'] is num)
-                ? (leds['count'] as num).toInt().clamp(1, 5000)
-                : 60;
-            final name = (json['name'] as String?)?.trim();
-            final mac = json['mac'] as String?;
-            final id =
-                'wled_${(mac ?? host).replaceAll(RegExp(r'[^a-zA-Z0-9]'), '_').toLowerCase()}';
+      try {
+        final res = await req.close().timeout(timeout);
+        if (res.statusCode == 200) {
+          final body =
+              await res.transform(utf8.decoder).join().timeout(timeout);
+          sw.stop();
+          try {
+            final json = jsonDecode(body);
+            if (json is Map<String, dynamic> &&
+                json.containsKey('leds') &&
+                json.containsKey('ver')) {
+              final leds = json['leds'];
+              final count = (leds is Map && leds['count'] is num)
+                  ? (leds['count'] as num).toInt().clamp(1, 5000)
+                  : 60;
+              final name = (json['name'] as String?)?.trim();
+              final mac = json['mac'] as String?;
+              final id =
+                  'wled_${(mac ?? host).replaceAll(RegExp(r'[^a-zA-Z0-9]'), '_').toLowerCase()}';
 
-            return LightDevice(
-              id: id,
-              name: (name != null && name.isNotEmpty) ? name : 'WLED ($host)',
-              protocol: LightProtocol.wled,
-              host: host,
-              port: 80,
-              macAddress: mac,
-              reachability: ReachabilityStatus.lanOnly,
-              lastRttMs: sw.elapsedMilliseconds,
-              lastSeenAt: DateTime.now(),
-              streamingEnabled: true,
-              capabilities: DeviceCapabilities(
-                supportsRgb: true,
-                supportsCct: false,
-                supportsEffects: true,
-                supportsDdp: true,
-                pixelCount: count,
-              ),
-              state: const LightState(isOn: true, brightness: 180),
-            );
+              return LightDevice(
+                id: id,
+                name: (name != null && name.isNotEmpty) ? name : 'WLED ($host)',
+                protocol: LightProtocol.wled,
+                host: host,
+                port: 80,
+                macAddress: mac,
+                reachability: ReachabilityStatus.lanOnly,
+                lastRttMs: sw.elapsedMilliseconds,
+                lastSeenAt: DateTime.now(),
+                streamingEnabled: true,
+                capabilities: DeviceCapabilities(
+                  supportsRgb: true,
+                  supportsCct: false,
+                  supportsEffects: true,
+                  supportsDdp: true,
+                  pixelCount: count,
+                ),
+                state: const LightState(isOn: true, brightness: 180),
+              );
+            }
+          } catch (_) {
+            // Not WLED JSON — fall through to ESPHome check below.
           }
-        } catch (_) {
-          // Not WLED JSON — fall through to ESPHome check below.
+        } else {
+          await res.drain<void>();
         }
-      } else {
-        await res.drain<void>();
+      } on HttpException {
+        // ESPHome web_server often closes `/json/info` with an empty reply
+        // instead of 404 — fall through to `_probeEspHome()`.
       }
 
       // Host responded on port 80, so check if it's an ESPHome `web_server`.
