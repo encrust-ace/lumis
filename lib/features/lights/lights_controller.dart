@@ -120,6 +120,7 @@ class RoomController extends ChangeNotifier {
           host: d.host,
           port: d.ddpPort,
           pixelCount: d.capabilities.pixelCount,
+          e131Universe: d.capabilities.e131Universe,
         ),
       )
       .toList(growable: false);

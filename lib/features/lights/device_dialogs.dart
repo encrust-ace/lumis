@@ -87,9 +87,13 @@ class _DeviceEditorDialogState extends State<_DeviceEditorDialog> {
       TextEditingController(text: widget.existing?.macAddress ?? '');
   late final TextEditingController _haCtrl =
       TextEditingController(text: widget.existing?.haEntityId ?? '');
+  late final TextEditingController _uniCtrl = TextEditingController(
+    text: (widget.existing?.capabilities.e131Universe ?? 1).toString(),
+  );
 
   late LightProtocol _protocol;
   late bool _streaming;
+  late StreamProtocol _streamProtocol;
   late bool _supportsCct;
   String? _errorText;
 
@@ -101,6 +105,8 @@ class _DeviceEditorDialogState extends State<_DeviceEditorDialog> {
     if (_protocol == LightProtocol.mock) _protocol = LightProtocol.wled;
     _streaming =
         existing?.streamingEnabled ?? (_protocol == LightProtocol.wled);
+    _streamProtocol =
+        existing?.capabilities.streamProtocol ?? StreamProtocol.ddp;
     _supportsCct =
         existing?.capabilities.supportsCct ?? (_protocol != LightProtocol.wled);
   }
@@ -113,6 +119,7 @@ class _DeviceEditorDialogState extends State<_DeviceEditorDialog> {
     _pixelsCtrl.dispose();
     _macCtrl.dispose();
     _haCtrl.dispose();
+    _uniCtrl.dispose();
     super.dispose();
   }
 
@@ -141,6 +148,7 @@ class _DeviceEditorDialogState extends State<_DeviceEditorDialog> {
     final id = existing?.id ??
         '${_protocol.name}_${host.replaceAll(RegExp(r'[^a-zA-Z0-9]'), '_')}';
 
+    final parsedUni = (int.tryParse(_uniCtrl.text.trim()) ?? 1).clamp(1, 63999);
     final device = LightDevice(
       id: id,
       name: name,
@@ -161,6 +169,9 @@ class _DeviceEditorDialogState extends State<_DeviceEditorDialog> {
         supportsBrightness: true,
         supportsEffects: isWled,
         supportsDdp: supportsDdp,
+        streamProtocol:
+            (isEspHome && _streaming) ? _streamProtocol : StreamProtocol.ddp,
+        e131Universe: parsedUni,
         pixelCount: supportsDdp ? parsedPixels : 1,
       ),
     );
@@ -263,13 +274,60 @@ class _DeviceEditorDialogState extends State<_DeviceEditorDialog> {
                 const SizedBox(height: 8),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
-                  title: const Text('Enable DDP streaming'),
+                  title: const Text('Enable live streaming'),
                   subtitle: isEspHome
-                      ? const Text('UDP port 4048 (RGB, max ~480 LEDs)')
+                      ? Text(
+                          switch (_streamProtocol) {
+                            StreamProtocol.ddp =>
+                              'DDP v1 · port 4048 (RGB, max ~480 LEDs)',
+                            StreamProtocol.wledUdp =>
+                              'WLED UDP DRGB · port 21324 (built-in wled effect)',
+                            StreamProtocol.e131 =>
+                              'E1.31 sACN · port 5568 (170 LEDs/universe)',
+                          },
+                        )
                       : null,
                   value: _streaming,
                   onChanged: (v) => setState(() => _streaming = v),
                 ),
+                if (isEspHome && _streaming) ...[
+                  const SizedBox(height: 6),
+                  SizedBox(
+                    width: double.infinity,
+                    child: SegmentedButton<StreamProtocol>(
+                      showSelectedIcon: false,
+                      segments: const [
+                        ButtonSegment(
+                          value: StreamProtocol.ddp,
+                          label: Text('DDP'),
+                        ),
+                        ButtonSegment(
+                          value: StreamProtocol.wledUdp,
+                          label: Text('DRGB'),
+                        ),
+                        ButtonSegment(
+                          value: StreamProtocol.e131,
+                          label: Text('E1.31'),
+                        ),
+                      ],
+                      selected: {_streamProtocol},
+                      onSelectionChanged: (sel) {
+                        LumisHaptics.tick();
+                        setState(() => _streamProtocol = sel.first);
+                      },
+                    ),
+                  ),
+                  if (_streamProtocol == StreamProtocol.e131) ...[
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: _uniCtrl,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(
+                        labelText: 'Start universe (default 1)',
+                      ),
+                    ),
+                  ],
+                ],
                 if (isWled || _streaming) ...[
                   const SizedBox(height: 8),
                   TextField(

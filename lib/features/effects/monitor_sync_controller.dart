@@ -182,10 +182,12 @@ class MonitorSyncController extends ChangeNotifier {
       final nextLeds =
           d.capabilities.supportsDdp ? d.capabilities.pixelCount : t.ledCount;
       final nextPort = d.ddpPort;
+      final nextUni = d.capabilities.e131Universe;
       if (d.host == t.host &&
           d.name == t.name &&
           nextLeds == t.ledCount &&
-          nextPort == t.port) {
+          nextPort == t.port &&
+          nextUni == t.e131Universe) {
         return t;
       }
       changed = true;
@@ -194,6 +196,7 @@ class MonitorSyncController extends ChangeNotifier {
         name: d.name,
         ledCount: nextLeds,
         port: nextPort,
+        e131Universe: nextUni,
       );
     }).toList(growable: false);
     if (!changed) return;

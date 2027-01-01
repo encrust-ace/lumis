@@ -24,6 +24,7 @@ Future<void> engineWorkerMain(SendPort uiPort) async {
   final previewRenderer = EffectRenderer();
   final Map<String, EffectRenderer> targetRenderers = {};
   final framer = DdpFramer();
+  var e131Seq = 0;
   final nativeDsp = NativeDspBridge.tryLoad();
 
   bool running = false;
@@ -246,15 +247,31 @@ Future<void> engineWorkerMain(SendPort uiPort) async {
             outputBuffer: pixelBuf,
           );
 
-          final packets = framer.frameRgb(pixelBuf);
+          final isDrgb = target.port == wledRealtimePort;
+          final isE131 = target.port == e131DefaultPort;
+          final List<Uint8List> rawPackets;
+          if (isE131) {
+            rawPackets = encodeE131Packets(
+              pixelBuf,
+              startUniverse: target.e131Universe,
+              sequence: e131Seq++,
+            );
+          } else if (isDrgb) {
+            rawPackets = [encodeDrgbPacket(pixelBuf)];
+          } else {
+            rawPackets = framer
+                .frameRgb(pixelBuf)
+                .map((p) => p.encode())
+                .toList(growable: false);
+          }
           if (udpSocket != null) {
             final addr = InternetAddress.tryParse(target.host);
             if (addr != null) {
               var hadFailure = false;
-              for (final pkt in packets) {
+              for (final raw in rawPackets) {
                 try {
                   final bytesSent =
-                      udpSocket!.send(pkt.encode(), addr, target.port);
+                      udpSocket!.send(raw, addr, target.port);
                   if (bytesSent <= 0) hadFailure = true;
                 } catch (_) {
                   hadFailure = true;
@@ -274,7 +291,7 @@ Future<void> engineWorkerMain(SendPort uiPort) async {
           } else {
             unawaited(ensureSocket());
           }
-          framePackets += packets.length;
+          framePackets += rawPackets.length;
         }
 
         windowFrames++;

@@ -27,6 +27,22 @@ enum ReachabilityStatus {
       );
 }
 
+/// Real-time UDP streaming protocol supported by Lumis targets.
+enum StreamProtocol {
+  ddp('DDP', 4048),
+  wledUdp('DRGB', 21324),
+  e131('E1.31', 5568);
+
+  const StreamProtocol(this.label, this.defaultPort);
+  final String label;
+  final int defaultPort;
+
+  static StreamProtocol fromName(String? raw) => StreamProtocol.values.firstWhere(
+        (e) => e.name == raw,
+        orElse: () => StreamProtocol.ddp,
+      );
+}
+
 /// Hardware/protocol capabilities advertised or configured per device.
 class DeviceCapabilities {
   const DeviceCapabilities({
@@ -35,6 +51,8 @@ class DeviceCapabilities {
     this.supportsBrightness = true,
     this.supportsEffects = false,
     this.supportsDdp = false,
+    this.streamProtocol = StreamProtocol.ddp,
+    this.e131Universe = 1,
     this.pixelCount = 1,
     this.minKelvin = 2200,
     this.maxKelvin = 6500,
@@ -45,6 +63,8 @@ class DeviceCapabilities {
   final bool supportsBrightness;
   final bool supportsEffects;
   final bool supportsDdp;
+  final StreamProtocol streamProtocol;
+  final int e131Universe;
   final int pixelCount;
   final int minKelvin;
   final int maxKelvin;
@@ -55,22 +75,34 @@ class DeviceCapabilities {
         'supportsBrightness': supportsBrightness,
         'supportsEffects': supportsEffects,
         'supportsDdp': supportsDdp,
+        if (streamProtocol != StreamProtocol.ddp)
+          'streamProtocol': streamProtocol.name,
+        if (streamProtocol == StreamProtocol.e131) 'e131Universe': e131Universe,
         'pixelCount': pixelCount,
         'minKelvin': minKelvin,
         'maxKelvin': maxKelvin,
       };
 
-  factory DeviceCapabilities.fromJson(Map<String, dynamic> json) =>
-      DeviceCapabilities(
-        supportsRgb: json['supportsRgb'] as bool? ?? true,
-        supportsCct: json['supportsCct'] as bool? ?? false,
-        supportsBrightness: json['supportsBrightness'] as bool? ?? true,
-        supportsEffects: json['supportsEffects'] as bool? ?? false,
-        supportsDdp: json['supportsDdp'] as bool? ?? false,
-        pixelCount: (json['pixelCount'] as num?)?.toInt() ?? 1,
-        minKelvin: (json['minKelvin'] as num?)?.toInt() ?? 2200,
-        maxKelvin: (json['maxKelvin'] as num?)?.toInt() ?? 6500,
-      );
+  factory DeviceCapabilities.fromJson(Map<String, dynamic> json) {
+    final proto = json['streamProtocol'] is String
+        ? StreamProtocol.fromName(json['streamProtocol'] as String)
+        : ((json['useWledUdp'] as bool? ?? false)
+            ? StreamProtocol.wledUdp
+            : StreamProtocol.ddp);
+    return DeviceCapabilities(
+      supportsRgb: json['supportsRgb'] as bool? ?? true,
+      supportsCct: json['supportsCct'] as bool? ?? false,
+      supportsBrightness: json['supportsBrightness'] as bool? ?? true,
+      supportsEffects: json['supportsEffects'] as bool? ?? false,
+      supportsDdp: json['supportsDdp'] as bool? ?? false,
+      streamProtocol: proto,
+      e131Universe:
+          ((json['e131Universe'] as num?)?.toInt() ?? 1).clamp(1, 63999),
+      pixelCount: (json['pixelCount'] as num?)?.toInt() ?? 1,
+      minKelvin: (json['minKelvin'] as num?)?.toInt() ?? 2200,
+      maxKelvin: (json['maxKelvin'] as num?)?.toInt() ?? 6500,
+    );
+  }
 }
 
 /// Last-known device lighting state persisted locally.
@@ -185,7 +217,7 @@ class LightDevice {
         LightProtocol.mock => 0,
       };
 
-  int get ddpPort => 4048;
+  int get ddpPort => capabilities.streamProtocol.defaultPort;
 
   LightDevice copyWith({
     String? name,

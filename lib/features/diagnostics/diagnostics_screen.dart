@@ -275,7 +275,7 @@ class DiagnosticsScreen extends StatelessWidget {
                           ),
                           subtitle: Text(
                             '${d.protocol.name.toUpperCase()} · ${d.host}:${d.effectivePort}'
-                            '${d.capabilities.supportsDdp ? ' · ${d.capabilities.pixelCount}px DDP' : ''}',
+                            '${d.capabilities.supportsDdp ? ' · ${d.capabilities.pixelCount}px ${d.capabilities.streamProtocol.label}${d.capabilities.streamProtocol == StreamProtocol.e131 ? ' U${d.capabilities.e131Universe}' : ''}' : ''}',
                             style: const TextStyle(fontSize: 12),
                           ),
                           trailing: Row(

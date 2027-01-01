@@ -24,12 +24,14 @@ class StreamTarget {
     required this.host,
     required this.port,
     required this.pixelCount,
+    this.e131Universe = 1,
   });
 
   final String deviceId;
   final String host;
   final int port;
   final int pixelCount;
+  final int e131Universe;
 }
 
 /// Telemetry emitted from the DSP Isolate back to the UI at a throttled rate

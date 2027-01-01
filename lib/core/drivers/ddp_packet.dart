@@ -1,5 +1,98 @@
 import 'dart:typed_data';
 
+/// Standard UDP port for E1.31 (sACN) streaming.
+const int e131DefaultPort = 5568;
+
+/// Encodes an RGB8 pixel buffer into one or more ANSI E1.31 (sACN) UDP packets.
+/// Automatically splits strips longer than 170 RGB LEDs across consecutive
+/// DMX universes starting at [startUniverse].
+List<Uint8List> encodeE131Packets(
+  Uint8List rgb, {
+  int startUniverse = 1,
+  int sequence = 0,
+}) {
+  const maxBytesPerUniverse = 170 * 3; // 510 slots (RGB aligned)
+  const headerLen = 126;
+  const cid = [
+    0x4c, 0x75, 0x6d, 0x69, 0x73, 0x41, 0x70, 0x70,
+    0x53, 0x41, 0x43, 0x4e, 0x00, 0x00, 0x00, 0x01,
+  ]; // 16-byte fixed UUID ("LumisAppSACN")
+  const sourceName = [
+    0x4c, 0x75, 0x6d, 0x69, 0x73, // "Lumis"
+  ];
+
+  final packets = <Uint8List>[];
+  var universe = startUniverse.clamp(1, 63999);
+  var offset = 0;
+
+  while (offset < rgb.length && universe <= 63999) {
+    final remaining = rgb.length - offset;
+    final chunkLen =
+        remaining > maxBytesPerUniverse ? maxBytesPerUniverse : remaining;
+    final dmxLen = chunkLen + 1; // +1 for DMX start code (0x00)
+    final pkt = Uint8List(headerLen + chunkLen);
+
+    // Root Layer (bytes 0..37)
+    pkt[0] = 0x00; pkt[1] = 0x10; // Preamble Size
+    pkt[2] = 0x00; pkt[3] = 0x00; // Post-amble Size
+    // ACN Packet Identifier "ASC-E1.17\0\0\0"
+    const acnId = [
+      0x41, 0x53, 0x43, 0x2d, 0x45, 0x31, 0x2e, 0x31, 0x37, 0x00, 0x00, 0x00,
+    ];
+    pkt.setRange(4, 16, acnId);
+    final rootLen = 0x7000 | (110 + chunkLen);
+    pkt[16] = (rootLen >> 8) & 0xFF; pkt[17] = rootLen & 0xFF;
+    pkt[18] = 0x00; pkt[19] = 0x00; pkt[20] = 0x00; pkt[21] = 0x04; // VECTOR_ROOT_E131_DATA
+    pkt.setRange(22, 38, cid);
+
+    // Framing Layer (bytes 38..114)
+    final frameLen = 0x7000 | (88 + chunkLen);
+    pkt[38] = (frameLen >> 8) & 0xFF; pkt[39] = frameLen & 0xFF;
+    pkt[40] = 0x00; pkt[41] = 0x00; pkt[42] = 0x00; pkt[43] = 0x02; // VECTOR_E131_DATA_PACKET
+    pkt.setRange(44, 44 + sourceName.length, sourceName);
+    pkt[108] = 100; // Priority (default 100)
+    pkt[109] = 0x00; pkt[110] = 0x00; // Synchronization Address
+    pkt[111] = sequence & 0xFF;
+    pkt[112] = 0x00; // Options
+    pkt[113] = (universe >> 8) & 0xFF;
+    pkt[114] = universe & 0xFF;
+
+    // DMP Layer (bytes 115..125)
+    final dmpLen = 0x7000 | (11 + chunkLen);
+    pkt[115] = (dmpLen >> 8) & 0xFF; pkt[116] = dmpLen & 0xFF;
+    pkt[117] = 0x02; // VECTOR_DMP_SET_PROPERTY
+    pkt[118] = 0xA1; // Address Type & Data Type
+    pkt[119] = 0x00; pkt[120] = 0x00; // First Property Address
+    pkt[121] = 0x00; pkt[122] = 0x01; // Address Increment
+    pkt[123] = (dmxLen >> 8) & 0xFF;
+    pkt[124] = dmxLen & 0xFF;
+    pkt[125] = 0x00; // DMX Start Code
+
+    pkt.setRange(headerLen, headerLen + chunkLen, rgb, offset);
+    packets.add(pkt);
+
+    offset += chunkLen;
+    universe++;
+  }
+  return packets;
+}
+
+/// Standard UDP port for WLED Realtime (`DRGB`) and ESPHome's built-in
+/// `wled:` light effect.
+const int wledRealtimePort = 21324;
+
+/// Encodes a WLED/ESPHome Realtime `DRGB` packet (`[2, timeout, r, g, b, ...]`).
+/// Supports up to 490 RGB LEDs in a single UDP datagram (1472 bytes).
+Uint8List encodeDrgbPacket(Uint8List rgb, {int timeoutSeconds = 2}) {
+  const maxRgbBytes = 490 * 3;
+  final payloadLen = rgb.length > maxRgbBytes ? maxRgbBytes : rgb.length;
+  final packet = Uint8List(2 + payloadLen);
+  packet[0] = 2; // DRGB protocol
+  packet[1] = timeoutSeconds.clamp(1, 255);
+  packet.setRange(2, 2 + payloadLen, rgb);
+  return packet;
+}
+
 /// Distributed Display Protocol (DDP) v1 framing over UDP port 4048.
 ///
 /// Header layout (10 bytes, big-endian):

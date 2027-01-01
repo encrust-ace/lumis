@@ -87,6 +87,7 @@ class SyncZoneTarget {
     required this.protocol,
     required this.host,
     this.port = 4048,
+    this.e131Universe = 1,
     this.ledCount = 1,
     this.role = SyncZoneRole.perimeter,
     this.brightnessScale = 1.0,
@@ -100,6 +101,7 @@ class SyncZoneTarget {
   final LightProtocol protocol;
   final String host;
   final int port;
+  final int e131Universe;
   final int ledCount;
   final SyncZoneRole role;
   final double brightnessScale;
@@ -111,6 +113,7 @@ class SyncZoneTarget {
     String? name,
     String? host,
     int? port,
+    int? e131Universe,
     int? ledCount,
     SyncZoneRole? role,
     double? brightnessScale,
@@ -124,6 +127,7 @@ class SyncZoneTarget {
         protocol: protocol,
         host: host ?? this.host,
         port: port ?? this.port,
+        e131Universe: (e131Universe ?? this.e131Universe).clamp(1, 63999),
         ledCount: (ledCount ?? this.ledCount).clamp(1, 2000),
         role: role ?? this.role,
         brightnessScale:
@@ -139,6 +143,7 @@ class SyncZoneTarget {
         'protocol': protocol.name,
         'host': host,
         'port': port,
+        if (port == 5568) 'e131Universe': e131Universe,
         'ledCount': ledCount,
         'role': role.name,
         'brightnessScale': brightnessScale,
@@ -153,6 +158,8 @@ class SyncZoneTarget {
         protocol: LightProtocol.fromName(json['protocol'] as String? ?? 'wled'),
         host: json['host'] as String? ?? '',
         port: (json['port'] as num?)?.toInt() ?? 4048,
+        e131Universe:
+            ((json['e131Universe'] as num?)?.toInt() ?? 1).clamp(1, 63999),
         ledCount: (json['ledCount'] as num?)?.toInt().clamp(1, 2000) ?? 1,
         role: SyncZoneRole.fromName(json['role'] as String?),
         brightnessScale: (json['brightnessScale'] as num?)?.toDouble() ?? 1.0,

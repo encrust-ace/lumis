@@ -44,6 +44,7 @@ Future<void> monitorSyncWorkerEntry(SendPort replyTo) async {
   final samplers = <String, ScreenSyncSampler>{};
   final latestPreviews = <String, Uint8List>{};
   final framer = DdpFramer();
+  var e131Seq = 0;
   final sw = Stopwatch()..start();
 
   RawDatagramSocket? udpSocket;
@@ -87,13 +88,30 @@ Future<void> monitorSyncWorkerEntry(SendPort replyTo) async {
 
       if (target.protocol == LightProtocol.wled ||
           target.protocol == LightProtocol.esphome) {
-        final useRgbw = config.rgbwDdp && target.protocol == LightProtocol.wled;
-        final payload = useRgbw ? ScreenSyncSampler.packRgbw(rgb) : rgb;
-        final packets = framer.frameRgb(payload);
-        for (final pkt in packets) {
+        if (target.port == e131DefaultPort) {
+          final pkts = encodeE131Packets(
+            rgb,
+            startUniverse: target.e131Universe,
+            sequence: e131Seq++,
+          );
+          for (final raw in pkts) {
+            try {
+              udpSocket.send(raw, addr, target.port);
+            } catch (_) {}
+          }
+        } else if (target.port == wledRealtimePort) {
           try {
-            udpSocket.send(pkt.encode(), addr, target.port);
+            udpSocket.send(encodeDrgbPacket(rgb), addr, target.port);
           } catch (_) {}
+        } else {
+          final useRgbw = config.rgbwDdp && target.protocol == LightProtocol.wled;
+          final payload = useRgbw ? ScreenSyncSampler.packRgbw(rgb) : rgb;
+          final packets = framer.frameRgb(payload);
+          for (final pkt in packets) {
+            try {
+              udpSocket.send(pkt.encode(), addr, target.port);
+            } catch (_) {}
+          }
         }
       }
     }
