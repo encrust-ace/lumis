@@ -5,7 +5,7 @@
 <h1 align="center">Lumis</h1>
 
 <p align="center">
-  <strong>Focused Home Assistant companion for WLED &amp; ESPHome DDP: audio-reactive LED streaming, native Wayland monitor backlight sync, and PIN-paired Linux desktop remote.</strong>
+  <strong>Focused Home Assistant companion for WLED &amp; ESPHome: audio-reactive LED streaming (DDP, DRGB, E1.31), native Wayland monitor backlight sync, and PIN-paired Linux desktop remote.</strong>
 </p>
 
 <p align="center">
@@ -31,7 +31,7 @@
   <img src="docs/images/feature-graphic-1024x500.png" width="100%" alt="Lumis — WLED & ESPHome DDP sync and Linux desktop remote" />
 </p>
 
-Lumis is a lean, local-first **Home Assistant companion** focused on what HA doesn't do well: **real-time DDP LED streaming**, **audio-reactive effects**, **native Wayland monitor backlight sync**, and a **PIN-paired Linux desktop remote** — with zero cloud, zero accounts, and zero ads.
+Lumis is a lean, local-first **Home Assistant companion** focused on what HA doesn't do well: **real-time LED streaming** (**DDP**, **WLED Realtime DRGB**, and **E1.31 / sACN**), **audio-reactive effects**, **native Wayland monitor backlight sync**, and a **PIN-paired Linux desktop remote** — with zero cloud, zero accounts, and zero ads.
 
 ## Screenshots
 
@@ -51,9 +51,9 @@ Lumis is a lean, local-first **Home Assistant companion** focused on what HA doe
 
 ### Device Management & Local-First Backup
 - **3-tab focused layout:** **Effects** (`Audio` | `Video`) · **Remote** · **System**.
-- **System → Devices:** Scan LAN for **WLED** (`/json/info`) and **ESPHome** (`web_server:`), add/edit manually (IP, pixel count, DDP toggle), check reachability/RTT, and delete with confirmation.
+- **System → Devices:** Scan LAN for **WLED** (`/json/info`) and **ESPHome** (`web_server:`), add/edit manually (IP, pixel count, streaming protocol: **DDP** / **DRGB** / **E1.31** with start universe), check reachability/RTT, and delete with confirmation.
 - **Automatic ESPHome REST path discovery:** manually added ESPHome nodes auto-resolve their `light/<slug>` path from `/events`.
-- **Automatic two-way paired LAN sync:** rooms, device names, IPs, pixel counts, and live power/brightness/color sync instantly between paired desktop and Android peers over `:41881/api/remote/events` SSE (zero polling).
+- **Automatic two-way paired LAN sync:** device names, IPs, pixel counts, streaming protocol/universe, custom gradients, and live state sync instantly between paired desktop and Android peers over `:41881/api/remote/events` SSE (zero polling).
 - **Native JSON Backup & Restore:** **Save file** (`lumis-backup.json`) and **Choose file** (using Android's Storage Access Framework with zero storage permissions and native GTK dialogs on Linux) plus Copy/Paste — strictly `devices`, `effectSettings`, and `monitorSync`.
 
 ### Audio & Video Effects (Persisted Split Tabs + Isolated Engines)
@@ -61,7 +61,7 @@ Lumis is a lean, local-first **Home Assistant companion** focused on what HA doe
 - All audio frame pacing, effect math, smoothing, and UDP packetization run in a dedicated Dart `Isolate` (never on the UI thread).
 - **4 Distinct Music-Reactive Effects:** `Scroll` (traveling gradient waves), `Energy` (center-out VU bass meter with peak-hold dot), `Spectrum` (high-contrast bass → mid → high equalizer gradient), and `Pulse` (whole-strip cohesive beat flash) — powered by **bass-band spectral flux** beat detection, **Auto Boost (AGC)**, **Manual Boost**, **Noise Gate**, gentle `1.12` Gamma LUT, zero silence bleed, zero white-out, and **Reset defaults**.
 - **Plain / Ambient:** `Gradient Fade`, `Single Color`, `Off` (microphone stays off).
-- Precomputed 256-entry gradient LUTs: `Blade`, `Rainbow`, `Fire / Rust`, `Dancefloor`, `Plasma`, `Sunset`, `Ocean`, `Jungle`, `Viridis`.
+- Precomputed 256-entry gradient LUTs: `Blade`, `Rainbow`, `Fire / Rust`, `Dancefloor`, `Plasma`, `Sunset`, `Ocean`, `Jungle`, `Viridis` — plus **multiple named custom gradients** (2–6 color stops, HSV sliders, reverse/shuffle) exported in backups and synced across paired devices.
 - **Android & Linux Live Mic:** Raw `AudioSource.UNPROCESSED` 256-pt FFT on Android (30 ms peak-hold) with a foreground service (`LumisStreamService` with **Stop** action) for lock-screen streaming, plus native GStreamer mic capture on Linux (auto-disabled when no mic is detected).
 
 ### Native Wayland Monitor Backlight Sync (Linux)
@@ -92,7 +92,7 @@ Lumis is a lean, local-first **Home Assistant companion** focused on what HA doe
 | Protocol | Real-Time Streaming | Status / Control | Discovery |
 | --- | --- | --- | --- |
 | **WLED** | UDP/DDP v1 (`:4048`, RGB/RGBW) | HTTP `/json/state` & `/json/effects` | HTTP `/json/info` scan |
-| **ESPHome** | UDP/DDP v1 (`:4048`, RGB, max ~480 LEDs) | HTTP `web_server` (`light/<slug>`) | HTTP scan (`web_server:` required) |
+| **ESPHome** | DDP v1 (`:4048`), WLED Realtime DRGB (`:21324`), or E1.31 / sACN (`:5568`, multi-universe) | HTTP `web_server` (`light/<slug>`) | HTTP scan (`web_server:` required) |
 
 ## Installation
 
@@ -150,14 +150,14 @@ flutter build appbundle --release
 lib/
 ├── app/                 # Adaptive theming, OS portal bridge, responsive shell
 ├── core/
-│   ├── drivers/         # LightDriver, DDP framer, WLED, WiZ, ESPHome, LAN scanner
+│   ├── drivers/         # LightDriver, DDP/DRGB/E1.31 encoders, WLED, ESPHome, LAN scanner
 │   ├── engine/          # DSP Isolate, audio effects, gradients, Monitor Sync sampler, LAN remote
 │   ├── haptics/         # Platform haptic feedback helper
-│   └── models/          # Color, device, room, and scene models
+│   └── models/          # Color, device, and effect models
 ├── data/registry/       # Atomic JSON store & canonical SQLite schema (schema.sql)
 └── features/
-    ├── lights/          # Lights tab, room chips, CRUD dialogs, device effects
-    ├── effects/         # Audio/Video tabs, strip preview, Monitor Sync & remote config
+    ├── lights/          # Device controller, CRUD dialogs, Monitor Sync controller
+    ├── effects/         # Audio/Video tabs, custom gradient editor, Monitor Sync & remote config
     ├── remote/          # PIN pairing, clipboard, file explorer, trackpad & live keyboard
     └── diagnostics/     # System hub: quick actions, telemetry, JSON backup/restore
 linux/runner/            # C++ ScreenCast Portal, RemoteDesktop input & XDG theme portal

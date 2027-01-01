@@ -39,14 +39,15 @@
         Make sure your phone or PC is connected to the same local Wi-Fi subnet as your lights (not a
         guest network or VPN). You can always add a device manually by its local IP address in
         <strong>System → Add</strong>. For ESPHome, ensure <code>web_server:</code> is enabled in
-        your YAML and toggle <strong>Enable DDP streaming</strong>.
+        your YAML, choose your streaming protocol (<strong>DDP</strong>, <strong>DRGB</strong>, or
+        <strong>E1.31</strong> with matching start universe), and enable streaming.
       </p>
 
       <h3>WLED effects stay frozen after stopping Monitor Sync</h3>
       <p>
         Make sure <strong>Release WLED live mode on stop</strong> is enabled inside Monitor Sync's
-        <strong>Sync tuning</strong> panel. You can also tap <strong>Refresh UDP</strong> or toggle
-        the light in <strong>Lights</strong>.
+        <strong>Sync tuning</strong> panel. You can also tap <strong>Refresh UDP</strong> in
+        <strong>System</strong>.
       </p>
 
       <h3>Why does GNOME show an orange cast icon when using the virtual trackpad?</h3>
