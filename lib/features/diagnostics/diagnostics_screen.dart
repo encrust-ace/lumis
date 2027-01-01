@@ -41,7 +41,6 @@ class DiagnosticsScreen extends StatelessWidget {
                   d.reachability == ReachabilityStatus.timeout,
             )
             .length;
-        final onCount = devices.where((d) => d.state.isOn).length;
 
         return RefreshIndicator(
           onRefresh: controller.probeAllDevices,
@@ -56,59 +55,15 @@ class DiagnosticsScreen extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      children: [
-                        Text(
-                          'QUICK ACTIONS',
-                          style: Theme.of(context).textTheme.labelSmall
-                              ?.copyWith(
-                                color: Theme.of(context).colorScheme.onSurfaceVariant,
-                                letterSpacing: 1.2,
-                              ),
-                        ),
-                        const Spacer(),
-                        Text(
-                          '$onCount/${devices.length} on',
-                          style: Theme.of(context).textTheme.labelSmall
-                              ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
-                        ),
-                      ],
+                    Text(
+                      'QUICK ACTIONS',
+                      style: Theme.of(context).textTheme.labelSmall
+                          ?.copyWith(
+                            color: Theme.of(context).colorScheme.onSurfaceVariant,
+                            letterSpacing: 1.2,
+                          ),
                     ),
                     const SizedBox(height: 10),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: FilledButton.tonalIcon(
-                            onPressed: devices.isEmpty
-                                ? null
-                                : () async {
-                                    LumisHaptics.toggle();
-                                    await controller.setAllPower(true);
-                                  },
-                            icon: const Icon(Icons.lightbulb, size: 16),
-                            label: const Text('All On'),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            onPressed: devices.isEmpty
-                                ? null
-                                : () async {
-                                    LumisHaptics.toggle();
-                                    await controller.engine.stop();
-                                    await controller.setAllPower(false);
-                                  },
-                            icon: const Icon(
-                              Icons.power_settings_new,
-                              size: 16,
-                            ),
-                            label: const Text('All Off'),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
                     Row(
                       children: [
                         Expanded(
