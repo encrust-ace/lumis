@@ -37,7 +37,7 @@ class LanScanner {
   Future<List<LightDevice>> scan({
     List<LightDevice> existing = const [],
     Duration wizTimeout = const Duration(milliseconds: 1200),
-    Duration wledHttpTimeout = const Duration(milliseconds: 450),
+    Duration wledHttpTimeout = const Duration(milliseconds: 650),
     int maxConcurrentHttp = 24,
     void Function(LanScanProgress progress)? onProgress,
   }) async {
@@ -342,25 +342,27 @@ class LanScanner {
   }) async {
     final sw = Stopwatch()..start();
     try {
+      final espTimeout = const Duration(milliseconds: 1200);
       final uri = Uri(scheme: 'http', host: host, port: 80, path: '/');
-      final req = await client.getUrl(uri).timeout(timeout);
+      final req = await client.getUrl(uri).timeout(espTimeout);
       req.persistentConnection = false;
-      final res = await req.close().timeout(timeout);
+      final res = await req.close().timeout(espTimeout);
       if (res.statusCode != 200) {
         await res.drain<void>();
         return null;
       }
-      final body = await res.transform(utf8.decoder).join().timeout(timeout);
+      final body = await res.transform(utf8.decoder).join().timeout(espTimeout);
       final htmlName = parseEspHomeName(body);
       if (htmlName == null) return null;
 
       // Read a brief burst from ESPHome's SSE `/events` stream to verify that
       // the node actually has a `light` entity and to grab its friendly name.
-      // ESP8266 needs ~1s after the previous TCP connections close.
+      // Give ESP8266/ESP32 web_server a short pause to recycle the TCP socket.
+      await Future<void>.delayed(const Duration(milliseconds: 120));
       final sse = await _readEspHomeEventsSnippet(
         client,
         host,
-        window: const Duration(milliseconds: 1200),
+        window: const Duration(milliseconds: 2000),
       );
       final light = sse == null
           ? null
@@ -418,7 +420,8 @@ class LanScanner {
       sub = res.transform(utf8.decoder).listen(
         (chunk) {
           buf.write(chunk);
-          if (buf.length > 16384 && !done.isCompleted) {
+          if ((buf.length > 16384 || buf.toString().contains('"id":"light-')) &&
+              !done.isCompleted) {
             done.complete();
           }
         },

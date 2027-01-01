@@ -48,7 +48,7 @@ class DiagnosticsScreen extends StatelessWidget {
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.fromLTRB(10, 8, 10, 28),
           children: [
-            // 1. Offline fallback master controls (when HA is down, this is gold)
+            // 1. Quick actions (Refresh UDP / Scan LAN)
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(12),
